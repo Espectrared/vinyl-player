@@ -1,0 +1,12 @@
+# Reference / inspiration assets (kept locally)
+reproductor/
+seleccion de album-musica/
+paletas de colores/
+demo.mp4
+
+# Backend build & local secrets
+backend/target/
+.env
+*.local
+tokens.json
+.DS_Store

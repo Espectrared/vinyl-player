@@ -1,0 +1,2132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vinyl Player &amp; CoverFlow</title>
+  <style>
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      background: #1a1917;
+      color: #f5f5f7;
+      user-select: none;
+    }
+
+    /* ── Spatial Studio Backdrop ── */
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 90% 70% at 50% 35%, #534d46 0%, #2d2925 52%, #181614 100%);
+    }
+
+    /* Subtle architectural room light & ambient album glow */
+    .room-architecture {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(180deg, rgba(255, 248, 238, 0.06) 0%, transparent 45%, rgba(0, 0, 0, 0.45) 100%),
+        radial-gradient(circle at 18% 22%, rgba(255, 235, 210, 0.08) 0%, transparent 38%),
+        radial-gradient(circle at 82% 28%, rgba(255, 220, 185, 0.07) 0%, transparent 42%);
+    }
+
+    .ambient-glow {
+      position: absolute;
+      width: 680px;
+      height: 440px;
+      border-radius: 50%;
+      filter: blur(110px);
+      opacity: 0.35;
+      pointer-events: none;
+      transition: background 0.9s var(--ease-out), opacity 0.5s ease;
+      transform: translateY(-24px);
+    }
+
+    /* ── Main Content Wrapper ── */
+    .player-wrapper {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      transition: transform 0.6s var(--ease-spring), opacity 0.45s ease;
+    }
+
+    .player-wrapper.coverflow-open {
+      transform: translateY(-120px) scale(0.86);
+      opacity: 0.45;
+      filter: blur(3px);
+      pointer-events: none;
+    }
+
+    @media (min-width: 920px) {
+      .player-wrapper.themes-open {
+        transform: translateX(-115px);
+      }
+    }
+
+    /* ── Lateral Live-Preview Theme Drawer ── */
+    .theme-drawer {
+      position: fixed;
+      top: 50%;
+      right: max(24px, calc(50% - 430px));
+      transform: translateY(-50%) translateX(28px) scale(0.96);
+      width: 218px;
+      max-height: min(460px, 78vh);
+      padding: 14px;
+      border-radius: 22px;
+      background: rgba(28, 26, 24, 0.72);
+      backdrop-filter: blur(32px) saturate(150%);
+      -webkit-backdrop-filter: blur(32px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 28px 60px rgba(0, 0, 0, 0.5);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        opacity 0.3s var(--ease-out),
+        transform 0.4s var(--ease-spring);
+    }
+
+    .theme-drawer.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(-50%) translateX(0) scale(1);
+    }
+
+    .theme-drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.85);
+      letter-spacing: 0.02em;
+    }
+
+    .theme-drawer-close {
+      background: rgba(255, 255, 255, 0.12);
+      border: none;
+      color: #fff;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s ease;
+    }
+
+    .theme-drawer-close:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    .theme-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .theme-list::-webkit-scrollbar {
+      width: 4px;
+    }
+    .theme-list::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+    }
+
+    .theme-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 13px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.05);
+      color: #fff;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition:
+        background 0.18s ease,
+        border-color 0.18s ease,
+        transform 0.2s var(--ease-spring);
+    }
+
+    .theme-option:hover {
+      background: rgba(255, 255, 255, 0.14);
+      transform: translateX(-2px);
+    }
+
+    .theme-option.active {
+      background: rgba(255, 255, 255, 0.18);
+      border-color: rgba(255, 255, 255, 0.42);
+    }
+
+    .theme-preview-chip {
+      width: 30px;
+      height: 24px;
+      border-radius: 7px;
+      flex-shrink: 0;
+      overflow: hidden;
+      display: flex;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    .theme-preview-chip span {
+      flex: 1;
+      height: 100%;
+      display: block;
+    }
+
+    .theme-option-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .theme-option-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    .theme-option-tag {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.55);
+      margin-top: 1px;
+    }
+
+    /* ── Vinyl Player Card ── */
+    .player-card {
+      position: relative;
+      width: min(610px, 92vw);
+      border-radius: 26px;
+      padding: 36px 40px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      transition:
+        background 0.45s var(--ease-out),
+        color 0.45s var(--ease-out),
+        box-shadow 0.45s var(--ease-out),
+        border-color 0.45s var(--ease-out);
+      overflow: hidden;
+    }
+
+    /* Subtle paper/matte grain overlay */
+    .player-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: var(--grain-opacity, 0.035);
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      mix-blend-mode: overlay;
+    }
+
+    /* Theme 1: Frosted Glass */
+    .player-card[data-theme="glass"] {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%);
+      backdrop-filter: blur(42px) saturate(160%);
+      -webkit-backdrop-filter: blur(42px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow:
+        0 32px 72px -12px rgba(0, 0, 0, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+      --sub-text: rgba(255, 255, 255, 0.7);
+      --btn-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.16) 100%);
+      --btn-shadow: 0 3px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      --btn-border: rgba(255, 255, 255, 0.32);
+      --arm-base: rgba(255, 255, 255, 0.28);
+      --arm-head: #f2f2f4;
+      --grain-opacity: 0.025;
+    }
+
+    /* Theme 2: Warm Cream / Matte Paper (matches screenshots 1, 3, 4) */
+    .player-card[data-theme="cream"] {
+      background: linear-gradient(160deg, #f6f4ef 0%, #ece9e2 100%);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      box-shadow:
+        0 34px 70px -12px rgba(0, 0, 0, 0.42),
+        0 4px 16px rgba(0, 0, 0, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      color: #1c1c1e;
+      --sub-text: #7c7a75;
+      --btn-bg: linear-gradient(180deg, #ffffff 0%, #eae7e0 100%);
+      --btn-shadow: 0 3px 6px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 1px 0 #ffffff;
+      --btn-border: rgba(0, 0, 0, 0.08);
+      --arm-base: rgba(255, 255, 255, 0.92);
+      --arm-head: #f7f6f2;
+      --grain-opacity: 0.045;
+    }
+
+    /* Theme 3: Warm Amber / Sunset */
+    .player-card[data-theme="amber"] {
+      background: linear-gradient(155deg, #f3a13b 0%, #dc791f 100%);
+      border: 1px solid rgba(255, 226, 175, 0.45);
+      box-shadow:
+        0 34px 72px -12px rgba(0, 0, 0, 0.48),
+        inset 0 1px 0 rgba(255, 236, 195, 0.55);
+      color: #1f1408;
+      --sub-text: rgba(31, 20, 8, 0.7);
+      --btn-bg: linear-gradient(180deg, #ffbe66 0%, #e48d29 100%);
+      --btn-shadow: 0 3px 8px rgba(72, 34, 0, 0.25), inset 0 1px 0 rgba(255, 238, 205, 0.65);
+      --btn-border: rgba(90, 42, 0, 0.16);
+      --arm-base: rgba(255, 234, 200, 0.42);
+      --arm-head: #fff4e2;
+      --grain-opacity: 0.035;
+    }
+
+    /* Theme 4: Smoked Obsidian / Dark (matches screenshots 2, 5, 6) */
+    .player-card[data-theme="dark"] {
+      background: linear-gradient(155deg, rgba(64, 58, 53, 0.86) 0%, rgba(36, 33, 30, 0.92) 100%);
+      backdrop-filter: blur(42px) saturate(135%);
+      -webkit-backdrop-filter: blur(42px) saturate(135%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow:
+        0 34px 76px -12px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      color: #f5f5f7;
+      --sub-text: rgba(255, 255, 255, 0.62);
+      --btn-bg: linear-gradient(180deg, #3c3a37 0%, #242220 100%);
+      --btn-shadow: 0 4px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      --btn-border: rgba(0, 0, 0, 0.45);
+      --arm-base: rgba(24, 23, 22, 0.72);
+      --arm-head: #222120;
+      --grain-opacity: 0.03;
+    }
+
+    /* Theme 5: Terracota Matte */
+    .player-card[data-theme="terracotta"] {
+      background: linear-gradient(155deg, #cf7052 0%, #9f462d 100%);
+      border: 1px solid rgba(255, 215, 195, 0.35);
+      box-shadow:
+        0 34px 72px -12px rgba(0, 0, 0, 0.52),
+        inset 0 1px 0 rgba(255, 225, 210, 0.4);
+      color: #fff6f2;
+      --sub-text: rgba(255, 238, 230, 0.72);
+      --btn-bg: linear-gradient(180deg, #df8568 0%, #b35237 100%);
+      --btn-shadow: 0 3px 8px rgba(60, 18, 8, 0.3), inset 0 1px 0 rgba(255, 225, 210, 0.45);
+      --btn-border: rgba(65, 20, 8, 0.2);
+      --arm-base: rgba(255, 230, 218, 0.28);
+      --arm-head: #f7ebe6;
+      --grain-opacity: 0.045;
+    }
+
+    /* Theme 6: Medianoche (Deep Indigo Glass) */
+    .player-card[data-theme="midnight"] {
+      background: linear-gradient(155deg, rgba(26, 40, 72, 0.88) 0%, rgba(12, 20, 38, 0.94) 100%);
+      backdrop-filter: blur(42px) saturate(145%);
+      -webkit-backdrop-filter: blur(42px) saturate(145%);
+      border: 1px solid rgba(145, 185, 255, 0.22);
+      box-shadow:
+        0 34px 76px -12px rgba(4, 8, 22, 0.7),
+        inset 0 1px 0 rgba(185, 212, 255, 0.22);
+      color: #eef4ff;
+      --sub-text: rgba(205, 222, 255, 0.65);
+      --btn-bg: linear-gradient(180deg, #2b3f6b 0%, #192645 100%);
+      --btn-shadow: 0 4px 10px rgba(4, 10, 26, 0.5), inset 0 1px 0 rgba(185, 212, 255, 0.2);
+      --btn-border: rgba(8, 16, 36, 0.5);
+      --arm-base: rgba(15, 24, 46, 0.75);
+      --arm-head: #24365c;
+      --grain-opacity: 0.028;
+    }
+
+    /* Theme 7: Salvia (Botanical Sage Matte) */
+    .player-card[data-theme="sage"] {
+      background: linear-gradient(160deg, #e1e9e1 0%, #c6d4c7 100%);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      box-shadow:
+        0 34px 70px -12px rgba(0, 0, 0, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      color: #19261b;
+      --sub-text: #566859;
+      --btn-bg: linear-gradient(180deg, #f3f7f3 0%, #d4e0d5 100%);
+      --btn-shadow: 0 3px 6px rgba(15, 32, 18, 0.14), inset 0 1px 0 #ffffff;
+      --btn-border: rgba(25, 48, 28, 0.1);
+      --arm-base: rgba(244, 248, 244, 0.88);
+      --arm-head: #edf2ed;
+      --grain-opacity: 0.045;
+    }
+
+    /* Theme 8: Aluminio Cepillado */
+    .player-card[data-theme="aluminum"] {
+      background: linear-gradient(145deg, #e2e5e9 0%, #b9bfc7 52%, #cfd4dc 100%);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      box-shadow:
+        0 34px 72px -12px rgba(0, 0, 0, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      color: #1b1d21;
+      --sub-text: #5a5f69;
+      --btn-bg: linear-gradient(180deg, #f4f6f8 0%, #cdd2d9 100%);
+      --btn-shadow: 0 3px 6px rgba(0, 0, 0, 0.16), inset 0 1px 0 #ffffff;
+      --btn-border: rgba(0, 0, 0, 0.12);
+      --arm-base: rgba(235, 238, 242, 0.85);
+      --arm-head: #e6e9ed;
+      --grain-opacity: 0.03;
+    }
+
+    /* ── Turntable Stage (Cover + Vinyl + Tonearm) ── */
+    .turntable-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 256px;
+      padding-right: 48px;
+      transition: padding 0.45s var(--ease-spring);
+    }
+
+    .player-card[data-mode="disc"] .turntable-stage {
+      padding-right: 28px;
+    }
+
+    .cover-vinyl-group {
+      position: relative;
+      width: 252px;
+      height: 252px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Vinyl Record */
+    .vinyl-disc {
+      position: absolute;
+      top: 6px;
+      right: -112px;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at center,
+          transparent 0%,
+          transparent 34%,
+          rgba(255, 255, 255, 0.04) 34.5%,
+          rgba(0, 0, 0, 0.95) 35.5%,
+          #0a0a0c 100%
+        );
+      box-shadow:
+        0 14px 32px rgba(0, 0, 0, 0.45),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: spin 4.2s linear infinite;
+      animation-play-state: paused;
+      transition: transform 0.55s var(--ease-spring), opacity 0.4s ease;
+    }
+
+    .player-card[data-mode="disc"] .vinyl-disc {
+      opacity: 0;
+      transform: scale(0.75) translateX(-40px);
+      pointer-events: none;
+    }
+
+    .vinyl-disc.playing {
+      animation-play-state: running;
+    }
+
+    /* Grooves & Specular Sheen */
+    .vinyl-grooves {
+      position: absolute;
+      inset: 4px;
+      border-radius: 50%;
+      background:
+        repeating-radial-gradient(
+          circle at center,
+          rgba(255, 255, 255, 0.03) 0px,
+          rgba(255, 255, 255, 0.03) 1px,
+          transparent 1px,
+          transparent 3.5px
+        ),
+        conic-gradient(
+          from 35deg,
+          rgba(255, 255, 255, 0.14) 0deg,
+          transparent 45deg,
+          transparent 165deg,
+          rgba(255, 255, 255, 0.12) 210deg,
+          transparent 260deg,
+          transparent 360deg
+        );
+      pointer-events: none;
+    }
+
+    .vinyl-label {
+      position: relative;
+      width: 86px;
+      height: 86px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 10px;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+      transition: background 0.5s ease;
+    }
+
+    .vinyl-label-title {
+      font-size: 7px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      line-height: 1.15;
+      max-width: 64px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-bottom: 14px;
+    }
+
+    .vinyl-label-artist {
+      font-size: 5.5px;
+      font-weight: 500;
+      opacity: 0.8;
+      max-width: 62px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .vinyl-spindle {
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #e5e5ea;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* Album Cover */
+    .album-cover-wrap {
+      position: relative;
+      z-index: 2;
+      width: 252px;
+      height: 252px;
+      border-radius: 4px;
+      overflow: hidden;
+      box-shadow:
+        0 18px 36px -6px rgba(0, 0, 0, 0.42),
+        0 4px 12px rgba(0, 0, 0, 0.22);
+      transition:
+        transform 0.35s var(--ease-spring),
+        border-radius 0.55s var(--ease-spring),
+        box-shadow 0.35s ease;
+    }
+
+    .player-card[data-mode="disc"] .album-cover-wrap {
+      border-radius: 50%;
+      background:
+        repeating-radial-gradient(
+          circle at center,
+          rgba(255, 255, 255, 0.032) 0px,
+          rgba(255, 255, 255, 0.032) 1px,
+          transparent 1px,
+          transparent 3.5px
+        ),
+        radial-gradient(circle at center, #141417 0%, #0a0a0c 68%, #16161a 96%, #050506 100%);
+      box-shadow:
+        0 20px 44px -6px rgba(0, 0, 0, 0.56),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.1);
+    }
+
+    /* Stationary diagonal light sheen on the spinning vinyl */
+    .disc-vinyl-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(
+        from 32deg,
+        rgba(255, 255, 255, 0.14) 0deg,
+        transparent 44deg,
+        transparent 168deg,
+        rgba(255, 255, 255, 0.11) 212deg,
+        transparent 260deg,
+        transparent 360deg
+      );
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      z-index: 2;
+    }
+
+    .player-card[data-mode="disc"] .disc-vinyl-sheen {
+      opacity: 1;
+    }
+
+    .album-disc-rotor {
+      width: 100%;
+      height: 100%;
+      animation: spin 4.2s linear infinite;
+      animation-play-state: paused;
+      transition:
+        width 0.5s var(--ease-spring),
+        height 0.5s var(--ease-spring),
+        margin 0.5s var(--ease-spring),
+        border-radius 0.5s var(--ease-spring);
+    }
+
+    .player-card[data-mode="disc"] .album-disc-rotor {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 104px;
+      height: 104px;
+      margin-top: -52px;
+      margin-left: -52px;
+      border-radius: 50%;
+      overflow: hidden;
+      box-shadow:
+        0 0 0 2px rgba(0, 0, 0, 0.75),
+        0 0 0 3px rgba(255, 255, 255, 0.08);
+      z-index: 3;
+    }
+
+    .player-card[data-mode="vinyl"] .album-disc-rotor {
+      animation: none !important;
+      transform: none !important;
+    }
+
+    .player-card[data-mode="disc"] .album-disc-rotor.playing {
+      animation-play-state: running;
+    }
+
+    /* Subtle center spindle hole only in disc-only mode */
+    .disc-center-hole {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 12px;
+      height: 12px;
+      margin-top: -6px;
+      margin-left: -6px;
+      border-radius: 50%;
+      background: #e5e5ea;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      z-index: 4;
+    }
+
+    .player-card[data-mode="disc"] .disc-center-hole {
+      opacity: 1;
+    }
+
+    .album-cover-wrap img,
+    .album-cover-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+
+    /* Tonearm */
+    .tonearm-mount {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 48px;
+      height: 70px;
+      border-radius: 24px;
+      background: var(--arm-base);
+      border: 1px solid rgba(128, 128, 128, 0.18);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+      display: flex;
+      justify-content: center;
+      padding-top: 10px;
+      z-index: 5;
+      transition: transform 0.55s var(--ease-spring);
+    }
+
+    .player-card[data-mode="disc"] .tonearm-mount {
+      transform: translateX(-96px);
+    }
+
+    .tonearm-pivot {
+      position: relative;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: var(--arm-head);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+      transform-origin: 50% 50%;
+      transition: transform 0.65s var(--ease-spring);
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .tonearm-pivot.dragging {
+      transition: none;
+      cursor: grabbing;
+    }
+
+    .tonearm-rod {
+      position: absolute;
+      top: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 6px;
+      height: 146px;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #b8b8be 0%, #f5f5f7 45%, #8e8e93 100%);
+      box-shadow: 2px 4px 8px rgba(0, 0, 0, 0.22);
+    }
+
+    /* Larger invisible hit target along the rod for effortless needle dragging */
+    .tonearm-rod::after {
+      content: "";
+      position: absolute;
+      top: -10px;
+      bottom: -34px;
+      left: -16px;
+      right: -16px;
+    }
+
+    .tonearm-headshell {
+      position: absolute;
+      bottom: -26px;
+      left: 50%;
+      width: 12px;
+      height: 28px;
+      border-radius: 3px;
+      background: var(--arm-head);
+      transform: translateX(-25%) rotate(22deg);
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.28);
+    }
+
+    /* ── Bottom Info + Controls Row ── */
+    .card-footer {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .track-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .track-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .track-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-sub-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 2px;
+    }
+
+    .track-artist {
+      font-size: 13px;
+      color: var(--sub-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-time {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--sub-text);
+      opacity: 0.78;
+      flex-shrink: 0;
+    }
+
+    /* Tactile Pill Buttons */
+    .transport-controls {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    .tactile-btn-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tactile-pill {
+      width: 44px;
+      height: 22px;
+      border-radius: 999px;
+      border: 1px solid var(--btn-border);
+      background: var(--btn-bg);
+      box-shadow: var(--btn-shadow);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+    }
+
+    .tactile-pill:hover {
+      filter: brightness(1.04);
+    }
+
+    .tactile-pill:active,
+    .tactile-pill.is-active-press {
+      transform: translateY(1.5px) scale(0.97);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), inset 0 1px 2px rgba(0, 0, 0, 0.12);
+    }
+
+    .tactile-label {
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--sub-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Vintage Rotary Volume Knob */
+    .vol-knob {
+      position: relative;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid var(--btn-border);
+      background: var(--btn-bg);
+      box-shadow: var(--btn-shadow);
+      cursor: ns-resize;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: filter 0.15s ease, transform 0.12s ease;
+    }
+
+    .vol-knob:hover {
+      filter: brightness(1.05);
+    }
+
+    .vol-knob.dragging {
+      transform: scale(0.96);
+    }
+
+    .vol-knob-dial {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .vol-knob-notch {
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      width: 2.5px;
+      height: 7px;
+      margin-left: -1.25px;
+      border-radius: 999px;
+      background: currentColor;
+      opacity: 0.78;
+    }
+
+    /* ── Floating VisionOS Bottom Dock ── */
+    .floating-dock {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.13);
+      backdrop-filter: blur(28px) saturate(150%);
+      -webkit-backdrop-filter: blur(28px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+      color: rgba(255, 255, 255, 0.9);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .dock-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.2s var(--ease-spring);
+    }
+
+    .dock-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.24);
+      transform: scale(1.06);
+    }
+
+    .dock-swatches {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .swatch-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
+      cursor: pointer;
+      transition: transform 0.2s var(--ease-spring), box-shadow 0.2s ease;
+    }
+
+    .swatch-dot:hover {
+      transform: scale(1.15);
+    }
+
+    .swatch-dot.active {
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+      transform: scale(1.08);
+    }
+
+    .swatch-dot[data-swatch="glass"] {
+      background: linear-gradient(135deg, #d8dadd 0%, #7d828a 100%);
+    }
+    .swatch-dot[data-swatch="cream"] {
+      background: #f5f3ee;
+    }
+    .swatch-dot[data-swatch="amber"] {
+      background: #f29d35;
+    }
+    .swatch-dot[data-swatch="dark"] {
+      background: #2b2927;
+    }
+
+    .dock-divider {
+      width: 1px;
+      height: 16px;
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .dock-text-btn {
+      background: none;
+      border: none;
+      color: rgba(255, 255, 255, 0.85);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .dock-text-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .dock-text-btn.highlight {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+
+    /* ── CoverFlow Selector Overlay ── */
+    .coverflow-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 44px;
+      background: radial-gradient(circle at 50% 60%, rgba(16, 15, 14, 0.42) 0%, rgba(10, 9, 8, 0.78) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s var(--ease-out);
+    }
+
+    .coverflow-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .coverflow-header {
+      position: absolute;
+      top: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(20px);
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.86);
+    }
+
+    .coverflow-close-btn {
+      background: rgba(255, 255, 255, 0.16);
+      border: none;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .coverflow-close-btn:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .coverflow-stage {
+      position: relative;
+      width: 100%;
+      max-width: 1080px;
+      height: 360px;
+      perspective: 1000px;
+      transform-style: preserve-3d;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+
+    .coverflow-stage.dragging {
+      cursor: grabbing;
+    }
+
+    .cf-card {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      width: 210px;
+      height: 210px;
+      margin-top: -105px;
+      margin-left: -105px;
+      transform-style: preserve-3d;
+      will-change: transform, filter;
+      cursor: pointer;
+    }
+
+    .cf-card-face {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .cf-card-face svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .cf-reflection {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      width: 100%;
+      height: 88px;
+      margin-top: 2px;
+      overflow: hidden;
+      pointer-events: none;
+      transform-origin: top center;
+      transform: rotateX(12deg);
+    }
+
+    .cf-reflection-inner {
+      width: 210px;
+      height: 210px;
+      border-radius: 12px;
+      overflow: hidden;
+      transform: scaleY(-1);
+      opacity: 0.35;
+      filter: blur(1px);
+    }
+
+    .cf-reflection-fade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(12, 11, 10, 0.96) 10%, rgba(12, 11, 10, 0.65) 55%, transparent 100%);
+    }
+
+    .coverflow-caption {
+      text-align: center;
+      margin-top: 12px;
+      min-height: 54px;
+    }
+
+    .cf-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .cf-artist {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.65);
+      margin-top: 3px;
+    }
+
+    .cf-action-hint {
+      margin-top: 14px;
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.52);
+      letter-spacing: 0.02em;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 620px) {
+      .player-card {
+        padding: 26px 24px 22px;
+      }
+      .turntable-stage {
+        height: 210px;
+        padding-right: 36px;
+      }
+      .cover-vinyl-group,
+      .album-cover-wrap {
+        width: 196px;
+        height: 196px;
+      }
+      .player-card[data-mode="disc"] .album-disc-rotor {
+        width: 82px;
+        height: 82px;
+        margin-top: -41px;
+        margin-left: -41px;
+      }
+      .vinyl-disc {
+        width: 186px;
+        height: 186px;
+        right: -84px;
+      }
+      .vinyl-label {
+        width: 68px;
+        height: 68px;
+      }
+      .tonearm-rod {
+        height: 114px;
+      }
+      .player-card[data-mode="disc"] .tonearm-mount {
+        transform: translateX(-64px);
+      }
+      .floating-dock {
+        gap: 10px;
+        padding: 7px 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <div class="room-architecture"></div>
+    <div class="ambient-glow" id="ambientGlow"></div>
+
+    <!-- Main Vinyl Player + Floating Dock -->
+    <div class="player-wrapper" id="playerWrapper">
+      <section class="player-card" id="playerCard" data-theme="cream" data-mode="vinyl" aria-label="Reproductor de vinilo">
+        <div class="turntable-stage">
+          <div class="cover-vinyl-group">
+            <!-- Spinning Vinyl -->
+            <div class="vinyl-disc" id="vinylDisc">
+              <div class="vinyl-grooves"></div>
+              <div class="vinyl-label" id="vinylLabel">
+                <span class="vinyl-label-title" id="vinylLabelTitle">Groove</span>
+                <span class="vinyl-label-artist" id="vinylLabelArtist">Sol Raye</span>
+                <div class="vinyl-spindle"></div>
+              </div>
+            </div>
+
+            <!-- Album Artwork (Square sleeve in vinyl mode, real vinyl with center art in disc mode) -->
+            <div class="album-cover-wrap">
+              <div class="disc-vinyl-sheen" aria-hidden="true"></div>
+              <div class="album-disc-rotor" id="albumDiscRotor">
+                <div id="albumCoverSvg" style="width:100%;height:100%;"></div>
+              </div>
+              <div class="disc-center-hole" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <!-- Interactive Tonearm -->
+          <div class="tonearm-mount">
+            <div class="tonearm-pivot" id="tonearmPivot" title="Arrastra la aguja para adelantar o retroceder">
+              <div class="tonearm-rod">
+                <div class="tonearm-headshell"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Track Info & Tactile Controls -->
+        <div class="card-footer">
+          <div class="track-meta">
+            <div class="track-title-row">
+              <h1 class="track-title" id="trackTitle">Groove</h1>
+            </div>
+            <div class="track-sub-row">
+              <p class="track-artist" id="trackArtist">Sol Raye</p>
+              <span class="track-time" id="trackTime">0:00 / 3:18</span>
+            </div>
+          </div>
+
+          <div class="transport-controls">
+            <div class="tactile-btn-group">
+              <div class="vol-knob" id="volKnob" role="slider" aria-label="Volumen" aria-valuemin="0" aria-valuemax="100" aria-valuenow="75" tabindex="0">
+                <div class="vol-knob-dial" id="volKnobDial">
+                  <span class="vol-knob-notch"></span>
+                </div>
+              </div>
+              <span class="tactile-label" id="volLabel">VOL 75%</span>
+            </div>
+            <div class="tactile-btn-group">
+              <button class="tactile-pill" id="playBtn" aria-label="Reproducir o pausar"></button>
+              <span class="tactile-label" id="playLabel">PLAY</span>
+            </div>
+            <div class="tactile-btn-group">
+              <button class="tactile-pill" id="prevBtn" aria-label="Anterior"></button>
+              <span class="tactile-label">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"></path>
+                </svg>
+              </span>
+            </div>
+            <div class="tactile-btn-group">
+              <button class="tactile-pill" id="nextBtn" aria-label="Siguiente"></button>
+              <span class="tactile-label">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"></path>
+                </svg>
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Floating VisionOS Dock -->
+      <nav class="floating-dock" aria-label="Barra de control">
+        <button class="dock-icon-btn" id="openCoverflowIconBtn" title="Abrir selector CoverFlow" aria-label="Abrir selector CoverFlow">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+            <path d="M7 5v14M17 5v14"></path>
+          </svg>
+        </button>
+
+        <div class="dock-swatches" role="group" aria-label="Tema visual">
+          <button class="swatch-dot" data-swatch="glass" title="Cristal"></button>
+          <button class="swatch-dot active" data-swatch="cream" title="Crema"></button>
+          <button class="swatch-dot" data-swatch="amber" title="Ámbar"></button>
+          <button class="swatch-dot" data-swatch="dark" title="Oscuro"></button>
+          <button class="dock-icon-btn" id="openThemesBtn" title="Más temas (vista previa en vivo)" aria-label="Más temas" style="width:22px;height:22px;font-size:13px;">+</button>
+        </div>
+
+        <div class="dock-divider"></div>
+
+        <button class="dock-text-btn highlight" id="openCoverflowTextBtn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+          Álbumes
+        </button>
+
+        <button class="dock-text-btn" id="modeToggleBtn" title="Alternar entre vinilo lateral o solo disco girando">
+          Modo: Vinilo
+        </button>
+      </nav>
+    </div>
+
+    <!-- Lateral Live-Preview Theme Drawer -->
+    <aside class="theme-drawer" id="themeDrawer" aria-label="Selector de temas en tiempo real">
+      <div class="theme-drawer-header">
+        <span>Temas</span>
+        <button class="theme-drawer-close" id="closeThemesBtn" aria-label="Cerrar temas">&times;</button>
+      </div>
+      <div class="theme-list" id="themeList"></div>
+    </aside>
+
+    <!-- CoverFlow Selector Overlay -->
+    <section class="coverflow-overlay" id="coverflowOverlay" aria-label="Selector CoverFlow de álbumes">
+      <div class="coverflow-header">
+        <span>Selecciona un disco</span>
+        <button class="coverflow-close-btn" id="closeCoverflowBtn">Volver al reproductor</button>
+      </div>
+
+      <div class="coverflow-stage" id="coverflowStage"></div>
+
+      <div class="coverflow-caption">
+        <div class="cf-title" id="cfTitle">Groove</div>
+        <div class="cf-artist" id="cfArtist">Sol Raye</div>
+        <div class="cf-action-hint">Arrastra, usa la rueda o flechas ← → · Clic en la portada central para reproducir</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ── Curated Track Catalog with Bespoke Vector Album Art ──
+    const TRACKS = [
+      {
+        id: 'groove',
+        title: 'Groove',
+        artist: 'Sol Raye',
+        duration: 198,
+        accent: '#1a7f8a',
+        labelBg: '#1c6d75',
+        labelText: '#e9fbfc',
+        liked: false,
+        art: `
+          <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#0b4f5c"/>
+                <stop offset="50%" stop-color="#199397"/>
+                <stop offset="100%" stop-color="#7ee0d2"/>
+              </linearGradient>
+              <radialGradient id="g1s" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
+                <stop offset="100%" stop-color="#0a3a45" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="300" height="300" fill="url(#g1)"/>
+            <path d="M0 95 Q75 65 150 95 T300 95 V300 H0 Z" fill="#0d5b66" opacity="0.45"/>
+            <path d="M0 155 Q75 120 150 155 T300 155 V300 H0 Z" fill="#18868f" opacity="0.5"/>
+            <path d="M0 215 Q80 185 160 215 T300 215 V300 H0 Z" fill="#8ee5d8" opacity="0.35"/>
+            <circle cx="150" cy="145" r="24" fill="#d9b296"/>
+            <path d="M126 168 Q150 148 174 168 L182 218 L118 218 Z" fill="#17383f" opacity="0.8"/>
+            <rect width="300" height="300" fill="url(#g1s)"/>
+          </svg>`
+      },
+      {
+        id: 'whispered',
+        title: 'Whispered Promises',
+        artist: 'Zoe Bliss',
+        duration: 214,
+        accent: '#d1b567',
+        labelBg: '#d8c996',
+        labelText: '#2c2516',
+        liked: false,
+        art: `
+          <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#e5d7a3"/>
+                <stop offset="55%" stop-color="#b49247"/>
+                <stop offset="100%" stop-color="#3c2a14"/>
+              </linearGradient>
+            </defs>
+            <rect width="300" height="300" fill="url(#g2)"/>
+            <circle cx="105" cy="95" r="95" fill="#fff5cc" opacity="0.22"/>
+            <path d="M110 270 C110 190 135 120 175 105 C215 90 235 130 220 180 C205 230 240 260 260 300 H90 Z" fill="#2a1b0d" opacity="0.88"/>
+            <path d="M85 150 Q145 95 215 125" stroke="#f5dfa0" stroke-width="3" fill="none" opacity="0.5"/>
+            <path d="M75 170 Q150 115 230 145" stroke="#f5dfa0" stroke-width="2" fill="none" opacity="0.35"/>
+          </svg>`
+      },
+      {
+        id: 'rhythms',
+        title: 'Rhythms of Regret',
+        artist: 'Isla Skye',
+        duration: 185,
+        accent: '#8cbeb0',
+        labelBg: '#9dc5b7',
+        labelText: '#192a24',
+        liked: true,
+        art: `
+          <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="g3" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#b5d8cb"/>
+                <stop offset="100%" stop-color="#75a395"/>
+              </linearGradient>
+            </defs>
+            <rect width="300" height="300" fill="url(#g3)"/>
+            <circle cx="155" cy="135" r="64" fill="#d8ebe3" opacity="0.5"/>
+            <path d="M105 300 C108 225 130 185 162 185 C195 185 212 225 218 300 Z" fill="#9bc2b3"/>
+            <circle cx="152" cy="136" r="36" fill="#e9d8cc"/>
+            <path d="M112 135 C112 90 192 85 192 140 C192 155 182 175 166 178 C176 145 142 120 112 135 Z" fill="#202523"/>
+          </svg>`
+      },
+      {
+        id: 'shadows',
+        title: 'Shadows in the Silence',
+        artist: 'Nia Gray',
+        duration: 232,
+        accent: '#1a9fff',
+        labelBg: '#8cb6db',
+        labelText: '#0b1826',
+        liked: false,
+        art: `
+          <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#53c5ff"/>
+                <stop offset="60%" stop-color="#0b84ff"/>
+                <stop offset="100%" stop-color="#003594"/>
+              </linearGradient>
+            </defs>
+            <rect width="300" height="300" fill="url(#g4)"/>
+            <circle cx="110" cy="110" r="110" fill="#8be0ff" opacity="0.25"/>
+            <path d="M115 300 L125 205 C108 188 106 160 112 142 C100 132 104 115 112 108 C110 75 135 55 165 62 C195 69 205 98 192 135 C182 165 178 195 195 300 Z" fill="#041029"/>
+          </svg>`
+      },
+      {
+        id: 'warriors',
+        title: "Warrior's Heartbeat",
+        artist: 'Ivy Valor',
+        duration: 204,
+        accent: '#7fe2f8',
+        labelBg: '#dde8ed',
+        labelText: '#141c21',
+        liked: false,
+        art: `
+          <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="g5" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#28353c"/>
+                <stop offset="100%" stop-color="#0b1114"/>
+              </linearGradient>
+            </defs>
+            <rect width="300" height="300" fill="url(#g5)"/>
+            <rect x="96" y="34" width="108" height="205" fill="#d9f7ff" opacity="0.92"/>
+            <rect x="104" y="42" width="92" height="190" fill="#ffffff"/>
+            <path d="M135 240 L142 168 L130 120 L142 115 L150 96 L158 115 L170 120 L158 168 L165 240 H155 L150 185 L145 240 Z" fill="#182228"/>
+            <circle cx="150" cy="84" r="10" fill="#182228"/>
+          </svg>`
+      },
+      {
+        id: 'midnight',
+        title: 'Midnight Velvet',
+        artist: 'Kai Mercer',
+        duration: 245,
+        accent: '#e05a47',
+        labelBg: '#c94c3b',
+        labelText: '#fff2ef',
+        liked: false,
+        art: `
+          <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="g6" cx="50%" cy="45%" r="60%">
+                <stop offset="0%" stop-color="#ff7a59"/>
+                <stop offset="55%" stop-color="#9e2a2b"/>
+                <stop offset="100%" stop-color="#1e0b11"/>
+              </radialGradient>
+            </defs>
+            <rect width="300" height="300" fill="url(#g6)"/>
+            <circle cx="150" cy="145" r="76" fill="none" stroke="#ffd6c9" stroke-width="1.5" opacity="0.45"/>
+            <circle cx="150" cy="145" r="52" fill="#1a090e" opacity="0.72"/>
+            <circle cx="150" cy="145" r="24" fill="#ff7a59" opacity="0.85"/>
+          </svg>`
+      },
+      {
+        id: 'solaris',
+        title: 'Solaris Drift',
+        artist: 'Luna Vance',
+        duration: 219,
+        accent: '#c084fc',
+        labelBg: '#a855f7',
+        labelText: '#faf5ff',
+        liked: false,
+        art: `
+          <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="g7" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#311042"/>
+                <stop offset="50%" stop-color="#7c3aed"/>
+                <stop offset="100%" stop-color="#f472b6"/>
+              </linearGradient>
+            </defs>
+            <rect width="300" height="300" fill="url(#g7)"/>
+            <circle cx="150" cy="135" r="72" fill="#fde68a" opacity="0.85"/>
+            <path d="M0 190 Q75 160 150 190 T300 190 V300 H0 Z" fill="#1e092b" opacity="0.85"/>
+            <path d="M0 225 Q90 205 180 225 T300 220 V300 H0 Z" fill="#3b0764" opacity="0.7"/>
+          </svg>`
+      }
+    ];
+
+    // ── State ──
+    let currentIndex = 0;
+    let isPlaying = false;
+    let progress = 0; // 0..1 playback position
+    let volume = 0.75; // 0..1 volume level
+    let lastTickTime = performance.now();
+    let isDraggingNeedle = false;
+    let soundEnabled = true;
+    let coverflowOpen = false;
+    let themesOpen = false;
+    let activeTheme = 'cream';
+    let displayMode = 'vinyl'; // 'vinyl' | 'disc'
+
+    const BASE_THEMES = [
+      { id: 'glass', name: 'Cristal', tag: 'Vidrio esmerilado', chip: 'linear-gradient(135deg, #d8dadd, #7d828a)' },
+      { id: 'cream', name: 'Crema', tag: 'Papel mate', chip: '#f5f3ee' },
+      { id: 'amber', name: 'Ámbar', tag: 'Satinado cálido', chip: 'linear-gradient(135deg, #f3a13b, #dc791f)' },
+      { id: 'dark', name: 'Oscuro', tag: 'Obsidiana ahumada', chip: 'linear-gradient(135deg, #403a35, #24211e)' },
+    ];
+
+    const PALETTE_THEMES = [
+      { id: 'pal-coral', name: 'Coral Tropical', colors: ['#00C2CB', '#7FE0D4', '#FFE38A', '#FF9A76', '#FF5D8F'] },
+      { id: 'pal-prisma', name: 'Ciber Prisma', colors: ['#00FDC4', '#00C5FD', '#3355F8', '#9249F7', '#EB4EF3'] },
+      { id: 'pal-galaxia', name: 'Galaxia Violeta', colors: ['#05060E', '#12163A', '#2E1A63', '#5B2A86', '#B14AED'] },
+      { id: 'pal-synth', name: 'Synthwave Neón', colors: ['#08F7FE', '#09FBD3', '#FE53BB', '#F5D300', '#7122FA'] },
+      { id: 'pal-abismo', name: 'Abismo Turquesa', colors: ['#0B132B', '#1C2541', '#3A506B', '#5BC0BE', '#6FFFE9'] },
+      { id: 'pal-pulso', name: 'Pulso Eléctrico', colors: ['#3D4AFB', '#AE48FF', '#FB34CA', '#FF3243', '#FFBD31'] },
+      { id: 'pal-aurora', name: 'Aurora Ácida', colors: ['#4882FF', '#4EF7FF', '#4AFE8E', '#86F961', '#D5FD3F'] },
+      { id: 'pal-pizarra', name: 'Pizarra Nocturna', colors: ['#4B5563', '#374151', '#2A3342', '#1F2937', '#111827'] },
+      { id: 'pal-spectrum', name: 'Spectrum Pop', colors: ['#A7FA49', '#2CF97D', '#24AAFF', '#7037EB', '#F645A8'] },
+      { id: 'pal-atardecer', name: 'Atardecer Pastel', colors: ['#CF699D', '#E8B37C', '#E5CF7B', '#7AE4D9', '#80DBEC'] },
+      { id: 'pal-niebla', name: 'Niebla Nórdica', colors: ['#D3DDF0', '#AEC0D4', '#8FA3B7', '#718F9D', '#54777C'] },
+      { id: 'pal-arena', name: 'Arena & Lino', colors: ['#D5C2AC', '#C1AE95', '#A59175', '#8F825F', '#6C5B42'] },
+      { id: 'pal-artico', name: 'Cielo Ártico', colors: ['#EAF6FF', '#BFE3FA', '#7FC4F2', '#3E8FD6', '#1E5A9C'] },
+      { id: 'pal-ocaso', name: 'Ocaso Místico', colors: ['#F4A100', '#E8730C', '#7A3E9D', '#3E1F47', '#1A1423'] },
+      { id: 'pal-duna', name: 'Duna & Jade', colors: ['#F6E2B3', '#E7A84E', '#D96C2C', '#3E8E7E', '#274C56'] },
+      { id: 'pal-arcade', name: 'Arcade Citrus', colors: ['#F8409E', '#FF683B', '#FCD500', '#87FC42', '#4BFF7B'] },
+      { id: 'pal-bosque', name: 'Bosque Carmesí', colors: ['#F8B229', '#EA4630', '#BB2528', '#146B3A', '#0B3D2E'] },
+      { id: 'pal-oro', name: 'Oro Antiguo', colors: ['#FBF3D0', '#EBD08C', '#D4AF37', '#B8860B', '#7C5E10'] },
+      { id: 'pal-algodon', name: 'Algodón Dulce', colors: ['#FDE2E4', '#FAD2E1', '#E2ECE9', '#BEE1E6', '#DFE7FD'] },
+      { id: 'pal-vapor', name: 'Vaporwave', colors: ['#FE4168', '#F55BF2', '#8D55F7', '#2479FF', '#00FCE8'] },
+      { id: 'pal-fuego', name: 'Fuego Fucsia', colors: ['#FFCC5B', '#FF854C', '#F1415E', '#E83179', '#CA33BE'] },
+      { id: 'pal-jardin', name: 'Jardín Suave', colors: ['#FFF3C9', '#C9E4A6', '#F7B7C4', '#A3D9C9', '#7FB4E0'] },
+    ];
+
+    const THEMES = [...BASE_THEMES, ...PALETTE_THEMES];
+
+    const ARM_MIN_DEG = 14; // Outer groove (0%)
+    const ARM_MAX_DEG = 32; // Inner groove (100%)
+    const ARM_PARK_THRESHOLD = 9; // Below this angle, needle returns to rest/parked state
+    let needleDeg = 0;
+
+    // ── DOM Elements ──
+    const playerWrapper = document.getElementById('playerWrapper');
+    const playerCard = document.getElementById('playerCard');
+    const ambientGlow = document.getElementById('ambientGlow');
+    const vinylDisc = document.getElementById('vinylDisc');
+    const vinylLabel = document.getElementById('vinylLabel');
+    const vinylLabelTitle = document.getElementById('vinylLabelTitle');
+    const vinylLabelArtist = document.getElementById('vinylLabelArtist');
+    const albumDiscRotor = document.getElementById('albumDiscRotor');
+    const albumCoverSvg = document.getElementById('albumCoverSvg');
+    const tonearmPivot = document.getElementById('tonearmPivot');
+    const trackTitle = document.getElementById('trackTitle');
+    const trackArtist = document.getElementById('trackArtist');
+    const trackTime = document.getElementById('trackTime');
+    const playBtn = document.getElementById('playBtn');
+    const playLabel = document.getElementById('playLabel');
+    const volKnob = document.getElementById('volKnob');
+    const volKnobDial = document.getElementById('volKnobDial');
+    const volLabel = document.getElementById('volLabel');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const swatchDots = document.querySelectorAll('.swatch-dot');
+    const coverflowOverlay = document.getElementById('coverflowOverlay');
+    const coverflowStage = document.getElementById('coverflowStage');
+    const cfTitle = document.getElementById('cfTitle');
+    const cfArtist = document.getElementById('cfArtist');
+    const closeCoverflowBtn = document.getElementById('closeCoverflowBtn');
+    const openCoverflowIconBtn = document.getElementById('openCoverflowIconBtn');
+    const openCoverflowTextBtn = document.getElementById('openCoverflowTextBtn');
+    const openThemesBtn = document.getElementById('openThemesBtn');
+    const themeDrawer = document.getElementById('themeDrawer');
+    const themeList = document.getElementById('themeList');
+    const closeThemesBtn = document.getElementById('closeThemesBtn');
+    const modeToggleBtn = document.getElementById('modeToggleBtn');
+
+    function formatTime(seconds) {
+      const s = Math.max(0, Math.floor(seconds));
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${m}:${rem < 10 ? '0' : ''}${rem}`;
+    }
+
+    function updateTonearmAndTime() {
+      const track = TRACKS[currentIndex];
+      const currentSec = progress * track.duration;
+      trackTime.textContent = `${formatTime(currentSec)} / ${formatTime(track.duration)}`;
+
+      if (!isDraggingNeedle) {
+        const isOnRecord = isPlaying || progress > 0;
+        needleDeg = isOnRecord
+          ? ARM_MIN_DEG + progress * (ARM_MAX_DEG - ARM_MIN_DEG)
+          : 0;
+      }
+      tonearmPivot.style.transform = `rotate(${needleDeg.toFixed(2)}deg)`;
+    }
+
+    // ── Render Player Track ──
+    function renderTrack(index, resetProgress = true) {
+      const track = TRACKS[index];
+      if (resetProgress) progress = 0;
+      albumCoverSvg.innerHTML = track.art;
+      trackTitle.textContent = track.title;
+      trackArtist.textContent = track.artist;
+
+      vinylLabel.style.background = track.labelBg;
+      vinylLabel.style.color = track.labelText;
+      vinylLabelTitle.textContent = track.title;
+      vinylLabelArtist.textContent = track.artist;
+
+      ambientGlow.style.background = track.accent;
+
+      updateTonearmAndTime();
+    }
+
+    function setPlaying(nextPlaying) {
+      isPlaying = nextPlaying;
+      vinylDisc.classList.toggle('playing', isPlaying);
+      albumDiscRotor.classList.toggle('playing', isPlaying);
+      playLabel.textContent = isPlaying ? 'PAUSE' : 'PLAY';
+      lastTickTime = performance.now();
+      updateTonearmAndTime();
+    }
+
+    // ── Interactive Tonearm Scrubbing ──
+    function scrubNeedleFromPointer(e) {
+      const rect = tonearmPivot.getBoundingClientRect();
+      const pivotX = rect.left + rect.width / 2;
+      const pivotY = rect.top + rect.height / 2;
+      const dx = e.clientX - pivotX;
+      const dy = Math.max(10, e.clientY - pivotY);
+      const rawDeg = Math.atan2(-dx, dy) * (180 / Math.PI);
+      needleDeg = Math.max(0, Math.min(ARM_MAX_DEG, rawDeg));
+
+      if (needleDeg < ARM_PARK_THRESHOLD) {
+        progress = 0;
+      } else {
+        const clampedOnDisc = Math.max(ARM_MIN_DEG, needleDeg);
+        progress = (clampedOnDisc - ARM_MIN_DEG) / (ARM_MAX_DEG - ARM_MIN_DEG);
+      }
+      updateTonearmAndTime();
+    }
+
+    tonearmPivot.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      isDraggingNeedle = true;
+      tonearmPivot.classList.add('dragging');
+      tonearmPivot.setPointerCapture(e.pointerId);
+      scrubNeedleFromPointer(e);
+    });
+
+    tonearmPivot.addEventListener('pointermove', (e) => {
+      if (!isDraggingNeedle) return;
+      scrubNeedleFromPointer(e);
+    });
+
+    const endNeedleDrag = () => {
+      if (!isDraggingNeedle) return;
+      isDraggingNeedle = false;
+      tonearmPivot.classList.remove('dragging');
+      lastTickTime = performance.now();
+
+      if (needleDeg < ARM_PARK_THRESHOLD) {
+        // Returned to parked/original state
+        progress = 0;
+        needleDeg = 0;
+        setPlaying(false);
+      } else {
+        // Needle landed on the vinyl/disc: snap to groove & start playing
+        if (needleDeg < ARM_MIN_DEG) needleDeg = ARM_MIN_DEG;
+        progress = (needleDeg - ARM_MIN_DEG) / (ARM_MAX_DEG - ARM_MIN_DEG);
+        setPlaying(true);
+      }
+    };
+    tonearmPivot.addEventListener('pointerup', endNeedleDrag);
+    tonearmPivot.addEventListener('pointercancel', endNeedleDrag);
+
+    // ── Vintage Rotary Volume Knob ──
+    function updateVolumeUI() {
+      const pct = Math.round(volume * 100);
+      const deg = -135 + volume * 270;
+      volKnobDial.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      volLabel.textContent = pct === 0 ? 'MUTE' : `VOL ${pct}%`;
+      volKnob.setAttribute('aria-valuenow', String(pct));
+    }
+
+    let isDraggingVol = false;
+    let volStartY = 0;
+    let volStartVal = volume;
+    let preMuteVol = 0.75;
+
+    volKnob.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      isDraggingVol = true;
+      volStartY = e.clientY;
+      volStartVal = volume;
+      volKnob.classList.add('dragging');
+      volKnob.setPointerCapture(e.pointerId);
+    });
+
+    volKnob.addEventListener('pointermove', (e) => {
+      if (!isDraggingVol) return;
+      const dy = volStartY - e.clientY;
+      volume = Math.max(0, Math.min(1, volStartVal + dy / 110));
+      updateVolumeUI();
+    });
+
+    const endVolDrag = () => {
+      if (!isDraggingVol) return;
+      isDraggingVol = false;
+      volKnob.classList.remove('dragging');
+    };
+    volKnob.addEventListener('pointerup', endVolDrag);
+    volKnob.addEventListener('pointercancel', endVolDrag);
+
+    volKnob.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const step = e.deltaY < 0 ? 0.05 : -0.05;
+      volume = Math.max(0, Math.min(1, volume + step));
+      updateVolumeUI();
+    }, { passive: false });
+
+    volKnob.addEventListener('dblclick', () => {
+      if (volume > 0) {
+        preMuteVol = volume;
+        volume = 0;
+      } else {
+        volume = preMuteVol || 0.75;
+      }
+      updateVolumeUI();
+    });
+
+    // ── Mode Toggle (Vinilo vs Solo Disco) ──
+    modeToggleBtn.addEventListener('click', () => {
+      displayMode = displayMode === 'vinyl' ? 'disc' : 'vinyl';
+      playerCard.dataset.mode = displayMode;
+      modeToggleBtn.textContent = displayMode === 'vinyl' ? 'Modo: Vinilo' : 'Modo: Solo disco';
+    });
+
+    // ── Player Controls ──
+    playBtn.addEventListener('click', () => setPlaying(!isPlaying));
+
+    prevBtn.addEventListener('click', () => {
+      currentIndex = (currentIndex - 1 + TRACKS.length) % TRACKS.length;
+      renderTrack(currentIndex);
+    });
+
+    nextBtn.addEventListener('click', () => {
+      currentIndex = (currentIndex + 1) % TRACKS.length;
+      renderTrack(currentIndex);
+    });
+
+    // ── Theme Swatches & Live-Preview Drawer ──
+    function hexLuminance(hex) {
+      const clean = hex.replace('#', '');
+      const r = parseInt(clean.slice(0, 2), 16) / 255;
+      const g = parseInt(clean.slice(2, 4), 16) / 255;
+      const b = parseInt(clean.slice(4, 6), 16) / 255;
+      const lin = (v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    }
+
+    function clearInlinePaletteStyles() {
+      playerCard.style.background = '';
+      playerCard.style.borderColor = '';
+      playerCard.style.color = '';
+      playerCard.style.boxShadow = '';
+      playerCard.style.backdropFilter = '';
+      playerCard.style.webkitBackdropFilter = '';
+      ['--sub-text', '--btn-bg', '--btn-shadow', '--btn-border', '--arm-base', '--arm-head', '--grain-opacity']
+        .forEach((prop) => playerCard.style.removeProperty(prop));
+    }
+
+    function applyThemePreview(themeId) {
+      const pal = PALETTE_THEMES.find((t) => t.id === themeId);
+      if (!pal) {
+        clearInlinePaletteStyles();
+        playerCard.dataset.theme = themeId;
+        ambientGlow.style.background = TRACKS[currentIndex].accent;
+        return;
+      }
+
+      playerCard.dataset.theme = 'palette';
+      const [c0, c1, c2, c3, c4] = pal.colors;
+      const avgLum = (hexLuminance(c0) + hexLuminance(c1)) / 2;
+      const isLight = avgLum > 0.42;
+
+      playerCard.style.background = `linear-gradient(145deg, ${c0} 0%, ${c1} 52%, ${c2} 100%)`;
+      playerCard.style.borderColor = isLight ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.2)';
+      playerCard.style.color = isLight ? '#141518' : '#f8f9fb';
+      playerCard.style.boxShadow = `0 34px 74px -12px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, ${isLight ? '0.75' : '0.24'})`;
+      playerCard.style.setProperty('--sub-text', isLight ? 'rgba(20, 21, 24, 0.72)' : 'rgba(248, 249, 251, 0.74)');
+      playerCard.style.setProperty('--btn-bg', `linear-gradient(180deg, ${c3} 0%, ${c4} 100%)`);
+      playerCard.style.setProperty('--btn-shadow', '0 3px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.4)');
+      playerCard.style.setProperty('--btn-border', isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.22)');
+      playerCard.style.setProperty('--arm-base', isLight ? 'rgba(255, 255, 255, 0.62)' : 'rgba(15, 16, 20, 0.5)');
+      playerCard.style.setProperty('--arm-head', avgLum > 0.72 ? '#26272b' : '#f5f6f8');
+      playerCard.style.setProperty('--grain-opacity', '0.035');
+      ambientGlow.style.background = c4;
+    }
+
+    function commitTheme(themeId) {
+      activeTheme = themeId;
+      applyThemePreview(themeId);
+      swatchDots.forEach((d) => d.classList.toggle('active', d.dataset.swatch === themeId));
+      themeList.querySelectorAll('.theme-option').forEach((opt) => {
+        opt.classList.toggle('active', opt.dataset.themeId === themeId);
+      });
+    }
+
+    function buildThemeDrawer() {
+      themeList.innerHTML = '';
+      THEMES.forEach((theme) => {
+        const btn = document.createElement('button');
+        btn.className = `theme-option${theme.id === activeTheme ? ' active' : ''}`;
+        btn.dataset.themeId = theme.id;
+
+        const chipHtml = theme.colors
+          ? `<span class="theme-preview-chip">${theme.colors.map((c) => `<span style="background:${c}"></span>`).join('')}</span>`
+          : `<span class="theme-preview-chip" style="background: ${theme.chip};"></span>`;
+
+        const tagText = theme.colors ? 'Paleta 5 colores' : theme.tag;
+
+        btn.innerHTML = `
+          ${chipHtml}
+          <span class="theme-option-text">
+            <span class="theme-option-name">${theme.name}</span>
+            <span class="theme-option-tag">${tagText}</span>
+          </span>
+        `;
+        btn.addEventListener('pointerenter', () => applyThemePreview(theme.id));
+        btn.addEventListener('click', () => commitTheme(theme.id));
+        themeList.appendChild(btn);
+      });
+
+      themeList.addEventListener('pointerleave', () => {
+        applyThemePreview(activeTheme);
+      });
+    }
+
+    function toggleThemesDrawer(force) {
+      themesOpen = typeof force === 'boolean' ? force : !themesOpen;
+      themeDrawer.classList.toggle('open', themesOpen);
+      playerWrapper.classList.toggle('themes-open', themesOpen);
+    }
+
+    openThemesBtn.addEventListener('click', () => toggleThemesDrawer());
+    closeThemesBtn.addEventListener('click', () => toggleThemesDrawer(false));
+
+    swatchDots.forEach((dot) => {
+      dot.addEventListener('click', () => {
+        commitTheme(dot.dataset.swatch);
+      });
+    });
+
+    // ── Web Audio Tick for CoverFlow (from coverflow.tsx) ──
+    let audioCtx = null;
+    function playTick(direction, velocity = 1) {
+      if (!soundEnabled) return;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+
+      const t = audioCtx.currentTime;
+      const vn = Math.min(Math.abs(velocity) / 300, 1);
+      const peakGain = 0.22 * (0.55 + vn * 0.45);
+      const freq = 1600 * (0.88 + vn * 0.24);
+      const bodyDur = 0.022 - vn * 0.008;
+
+      const panner = audioCtx.createStereoPanner();
+      panner.pan.setValueAtTime(direction === 'left' ? 0.65 : -0.65, t);
+      panner.pan.linearRampToValueAtTime(direction === 'left' ? -0.65 : 0.65, t + bodyDur);
+      panner.connect(audioCtx.destination);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(peakGain, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + bodyDur);
+      gain.connect(panner);
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = freq;
+      filter.Q.value = 6;
+      filter.connect(gain);
+
+      const osc = audioCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq * 1.25, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.65, t + bodyDur);
+      osc.connect(filter);
+      osc.start(t);
+      osc.stop(t + bodyDur);
+    }
+
+    // ── CoverFlow 3D Engine ──
+    const CF_CENTER_GAP = 148;
+    const CF_STACK_SPACING = 54;
+    const CF_ROTATION = 46;
+
+    let cfTarget = 0;
+    let cfCurrent = 0;
+    let cfVelocity = 0;
+    let cfLastInt = 0;
+    let cfCards = [];
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartTarget = 0;
+    let dragMoved = false;
+
+    function buildCoverFlow() {
+      coverflowStage.innerHTML = '';
+      cfCards = TRACKS.map((track, i) => {
+        const card = document.createElement('div');
+        card.className = 'cf-card';
+        card.innerHTML = `
+          <div class="cf-card-face">${track.art}</div>
+          <div class="cf-reflection" aria-hidden="true">
+            <div class="cf-reflection-inner">${track.art}</div>
+            <div class="cf-reflection-fade"></div>
+          </div>
+        `;
+        card.addEventListener('click', () => {
+          if (dragMoved) return;
+          if (Math.round(cfTarget) === i) {
+            selectTrackFromCoverFlow(i);
+          } else {
+            cfTarget = i;
+          }
+        });
+        coverflowStage.appendChild(card);
+        return card;
+      });
+    }
+
+    function updateCoverFlowTransforms() {
+      // Critically damped spring step
+      const stiffness = 0.16;
+      const damping = 0.72;
+      const force = (cfTarget - cfCurrent) * stiffness;
+      cfVelocity = (cfVelocity + force) * damping;
+      cfCurrent += cfVelocity;
+
+      const rounded = Math.max(0, Math.min(TRACKS.length - 1, Math.round(cfCurrent)));
+      if (rounded !== cfLastInt) {
+        if (coverflowOpen) {
+          playTick(rounded > cfLastInt ? 'left' : 'right', Math.abs(cfVelocity) * 400);
+        }
+        cfLastInt = rounded;
+        cfTitle.textContent = TRACKS[rounded].title;
+        cfArtist.textContent = TRACKS[rounded].artist;
+      }
+
+      cfCards.forEach((card, index) => {
+        const pos = index - cfCurrent;
+        const absPos = Math.abs(pos);
+
+        const rotateY = absPos < 0.5 ? -pos * (CF_ROTATION * 2) : pos < 0 ? CF_ROTATION : -CF_ROTATION;
+        const x = absPos < 1
+          ? pos * CF_CENTER_GAP
+          : pos < 0
+            ? -CF_CENTER_GAP - (absPos - 1) * CF_STACK_SPACING
+            : CF_CENTER_GAP + (absPos - 1) * CF_STACK_SPACING;
+        const z = absPos > 0.5 ? -200 : absPos * -400;
+        const zIndex = Math.round(1000 - absPos * 10);
+        const brightness = absPos < 0.5 ? 1 : Math.max(0.45, 0.7 - absPos * 0.08);
+
+        card.style.transform = `translate3d(${x}px, 0, ${z}px) rotateY(${rotateY}deg)`;
+        card.style.zIndex = zIndex;
+        card.style.filter = `brightness(${brightness})`;
+      });
+
+      requestAnimationFrame(updateCoverFlowTransforms);
+    }
+
+    function openCoverFlow() {
+      if (themesOpen) toggleThemesDrawer(false);
+      coverflowOpen = true;
+      cfTarget = currentIndex;
+      cfCurrent = currentIndex;
+      cfLastInt = currentIndex;
+      cfTitle.textContent = TRACKS[currentIndex].title;
+      cfArtist.textContent = TRACKS[currentIndex].artist;
+      playerWrapper.classList.add('coverflow-open');
+      coverflowOverlay.classList.add('open');
+    }
+
+    function closeCoverFlow() {
+      coverflowOpen = false;
+      playerWrapper.classList.remove('coverflow-open');
+      coverflowOverlay.classList.remove('open');
+    }
+
+    function selectTrackFromCoverFlow(index) {
+      currentIndex = index;
+      renderTrack(currentIndex, true);
+      setPlaying(true);
+      closeCoverFlow();
+    }
+
+    // CoverFlow interactions: drag, wheel, keyboard
+    let dragPointerId = null;
+    let hasPointerCapture = false;
+
+    coverflowStage.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      dragMoved = false;
+      hasPointerCapture = false;
+      dragPointerId = e.pointerId;
+      dragStartX = e.clientX;
+      dragStartTarget = cfTarget;
+      coverflowStage.classList.add('dragging');
+    });
+
+    coverflowStage.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - dragStartX;
+      if (Math.abs(dx) > 6) {
+        dragMoved = true;
+        if (!hasPointerCapture && dragPointerId !== null) {
+          coverflowStage.setPointerCapture(dragPointerId);
+          hasPointerCapture = true;
+        }
+      }
+      cfTarget = Math.max(0, Math.min(TRACKS.length - 1, dragStartTarget - dx / 130));
+    });
+
+    const endDrag = () => {
+      if (!isDragging) return;
+      isDragging = false;
+      coverflowStage.classList.remove('dragging');
+      if (hasPointerCapture && dragPointerId !== null) {
+        try { coverflowStage.releasePointerCapture(dragPointerId); } catch (_) {}
+      }
+      dragPointerId = null;
+      hasPointerCapture = false;
+      cfTarget = Math.max(0, Math.min(TRACKS.length - 1, Math.round(cfTarget)));
+      setTimeout(() => { dragMoved = false; }, 50);
+    };
+    coverflowStage.addEventListener('pointerup', endDrag);
+    coverflowStage.addEventListener('pointercancel', endDrag);
+
+    let wheelAccum = 0;
+    coverflowOverlay.addEventListener('wheel', (e) => {
+      if (!coverflowOpen) return;
+      e.preventDefault();
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      wheelAccum += delta;
+      if (Math.abs(wheelAccum) > 45) {
+        const dir = wheelAccum > 0 ? 1 : -1;
+        cfTarget = Math.max(0, Math.min(TRACKS.length - 1, Math.round(cfTarget) + dir));
+        wheelAccum = 0;
+      }
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (!coverflowOpen) {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          setPlaying(!isPlaying);
+        }
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        cfTarget = Math.min(TRACKS.length - 1, Math.round(cfTarget) + 1);
+      } else if (e.key === 'ArrowLeft') {
+        cfTarget = Math.max(0, Math.round(cfTarget) - 1);
+      } else if (e.key === 'Enter') {
+        selectTrackFromCoverFlow(Math.round(cfTarget));
+      } else if (e.key === 'Escape') {
+        closeCoverFlow();
+      }
+    });
+
+    openCoverflowIconBtn.addEventListener('click', openCoverFlow);
+    openCoverflowTextBtn.addEventListener('click', openCoverFlow);
+    closeCoverflowBtn.addEventListener('click', closeCoverFlow);
+
+    function updatePlaybackLoop(now) {
+      const dt = (now - lastTickTime) / 1000;
+      lastTickTime = now;
+
+      if (isPlaying && !isDraggingNeedle) {
+        const track = TRACKS[currentIndex];
+        progress += dt / track.duration;
+        if (progress >= 1) {
+          currentIndex = (currentIndex + 1) % TRACKS.length;
+          renderTrack(currentIndex, true);
+        } else {
+          updateTonearmAndTime();
+        }
+      }
+
+      requestAnimationFrame(updatePlaybackLoop);
+    }
+
+    // ── Init ──
+    renderTrack(currentIndex, true);
+    updateVolumeUI();
+    buildThemeDrawer();
+    buildCoverFlow();
+    requestAnimationFrame(updateCoverFlowTransforms);
+    requestAnimationFrame(updatePlaybackLoop);
+  </script>
+</body>
+</html>
