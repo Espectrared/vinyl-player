@@ -247,8 +247,10 @@ mod platform {
     pub fn init_desktop_layer(win: &WebviewWindow, pos: AnchorPosition) -> bool {
         let _ = win.set_always_on_top(false);
         set_anchor(win, pos);
+        // Show in foreground on initial double-click so the user sees it immediately;
+        // it automatically settles behind other windows (HWND_BOTTOM) once unfocused.
         let _ = win.show();
-        push_to_desktop_bottom(win);
+        let _ = win.set_focus();
         true
     }
 

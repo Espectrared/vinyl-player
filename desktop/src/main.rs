@@ -3,6 +3,8 @@
 mod desktop_layer;
 
 use desktop_layer::AnchorPosition;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     Manager, WebviewWindow, WindowEvent,
@@ -12,6 +14,33 @@ use tauri::{
 use vinyl_player_backend::{core::config::AppConfig, server::run_server};
 
 static ALWAYS_ON_TOP: AtomicBool = AtomicBool::new(false);
+
+fn log_line(msg: &str) {
+    let cfg = AppConfig::load();
+    let path = cfg.config_dir.join("widget.log");
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{msg}");
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn show_windows_error_box(title: &str, body: &str) {
+    unsafe extern "system" {
+        fn MessageBoxW(hwnd: isize, text: *const u16, caption: *const u16, utype: u32) -> i32;
+    }
+    let mut t: Vec<u16> = title.encode_utf16().collect();
+    t.push(0);
+    let mut b: Vec<u16> = body.encode_utf16().collect();
+    b.push(0);
+    unsafe {
+        MessageBoxW(0, b.as_ptr(), t.as_ptr(), 0x10); // MB_ICONERROR
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn show_windows_error_box(_title: &str, body: &str) {
+    eprintln!("{body}");
+}
 
 #[tauri::command]
 fn start_drag(window: WebviewWindow) -> Result<(), String> {
@@ -95,7 +124,15 @@ fn spawn_embedded_backend() {
 }
 
 fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        let msg = format!("Vinyl Player Widget panic: {info}");
+        log_line(&msg);
+        show_windows_error_box("Vinyl Player Widget - Error", &msg);
+    }));
+
+    log_line("Starting Vinyl Player Widget...");
     spawn_embedded_backend();
+    log_line("Embedded backend ready on http://127.0.0.1:8888");
 
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -242,10 +279,19 @@ fn main() {
             if let Some(icon) = app.default_window_icon() {
                 tray_builder = tray_builder.icon(icon.clone());
             }
-            let _ = tray_builder.build(app)?;
+            if let Err(e) = tray_builder.build(app) {
+                log_line(&format!("Tray icon warning (non-fatal): {e}"));
+            }
 
+            log_line("Widget window & tray setup complete.");
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running Vinyl Player Widget");
+        .unwrap_or_else(|e| {
+            let msg = format!(
+                "No se pudo iniciar Vinyl Player Widget:\n{e}\n\nSi estás en Windows, verifica que tengas Microsoft Edge WebView2 Runtime instalado."
+            );
+            log_line(&msg);
+            show_windows_error_box("Vinyl Player Widget - Error", &msg);
+        });
 }
