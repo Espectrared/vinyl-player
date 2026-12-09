@@ -4115,6 +4115,9 @@ dependencies = [
 name = "vinyl-player-widget"
 version = "0.1.0"
 dependencies = [
+ "glib",
+ "gtk",
+ "libloading",
  "serde",
  "serde_json",
  "tauri",

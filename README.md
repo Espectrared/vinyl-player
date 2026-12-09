@@ -22,7 +22,7 @@ No Rust installation required — grab the ready-to-run binaries from [**Release
 - **26 Live-Preview Themes**: 4 core materials + 22 curated 5-color palettes previewed in real time from a lateral glassmorphic drawer.
 - **Vintage Rotary Volume Knob**: Drag vertically, scroll with the mouse wheel, or double-click to mute — synced live with Spotify volume.
 - **Ultra-Low-RAM Rust Backend**: Single-threaded async daemon (~**4 MB RAM**, 1 OS thread, 2.4 MB binary) with OAuth 2.0 PKCE for Spotify Web API + automatic Linux MPRIS (`playerctl`) fallback.
-- **Cross-Platform Desktop Widget**: Frameless, transparent, draggable floating widget with System Tray support for **Linux (Wayland/X11)** and **Windows (WebView2)**.
+- **Cross-Platform Desktop Widget**: Frameless, transparent desktop widget that pins directly to your desktop background (**Wayland `layer-shell` Bottom Layer** on Linux + **Win32 `HWND_BOTTOM`** on Windows), with live position & layer switching from the System Tray.
 
 ## Repository Structure
 - `index.html` — Zero-build interactive UI (Web mode + transparent Desktop Widget mode via `?widget=1`).
