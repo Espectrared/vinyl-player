@@ -1,3 +1,8 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
+use vinyl_player_backend::core::config::AppConfig;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnchorPosition {
     Center,
@@ -7,15 +12,36 @@ pub enum AnchorPosition {
     TopLeft,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct SavedPosition {
+    pub x: i32,
+    pub y: i32,
+}
+
+fn pos_file_path() -> PathBuf {
+    AppConfig::load().config_dir.join("widget-pos.json")
+}
+
+pub fn load_saved_position() -> Option<SavedPosition> {
+    let raw = fs::read_to_string(pos_file_path()).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+pub fn save_position(pos: SavedPosition) {
+    if let Ok(data) = serde_json::to_string_pretty(&pos) {
+        let _ = fs::write(pos_file_path(), data);
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::AnchorPosition;
+    use super::{AnchorPosition, SavedPosition, load_saved_position, save_position};
     use gtk::prelude::*;
     use libloading::{Library, Symbol};
     use std::ffi::{c_char, c_int, c_void};
     use std::sync::{
         OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI32, Ordering},
     };
     use tauri::WebviewWindow;
 
@@ -32,6 +58,10 @@ mod platform {
 
     static LAYER_LIB: OnceLock<Option<Library>> = OnceLock::new();
     static LAYER_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static POS_X: AtomicI32 = AtomicI32::new(200);
+    static POS_Y: AtomicI32 = AtomicI32::new(140);
+    static CUR_W: AtomicI32 = AtomicI32::new(660);
+    static CUR_H: AtomicI32 = AtomicI32::new(445);
 
     fn lib() -> Option<&'static Library> {
         LAYER_LIB
@@ -41,6 +71,55 @@ mod platform {
 
     pub fn is_layer_shell_active() -> bool {
         LAYER_ACTIVE.load(Ordering::Relaxed)
+    }
+
+    fn monitor_work_size(win: &WebviewWindow) -> (i32, i32) {
+        if let Ok(Some(mon)) = win.current_monitor() {
+            let scale = mon.scale_factor();
+            return (
+                (mon.size().width as f64 / scale).round() as i32,
+                (mon.size().height as f64 / scale).round() as i32,
+            );
+        }
+        (1920, 1080)
+    }
+
+    fn apply_xy_margins(win: &WebviewWindow, x: i32, y: i32) {
+        let Ok(gtk_win) = win.gtk_window() else { return };
+        let Some(library) = lib() else { return };
+
+        let (mw, mh) = monitor_work_size(win);
+        let w = CUR_W.load(Ordering::Relaxed);
+        let h = CUR_H.load(Ordering::Relaxed);
+        let cx = x.clamp(0, (mw - w).max(0));
+        let cy = y.clamp(0, (mh - h).max(0));
+
+        POS_X.store(cx, Ordering::Relaxed);
+        POS_Y.store(cy, Ordering::Relaxed);
+
+        unsafe {
+            let Ok(set_edge): Result<Symbol<unsafe extern "C" fn(*mut c_void, c_int, c_int)>, _> =
+                library.get(b"gtk_layer_set_anchor\0")
+            else {
+                return;
+            };
+            let Ok(set_margin): Result<Symbol<unsafe extern "C" fn(*mut c_void, c_int, c_int)>, _> =
+                library.get(b"gtk_layer_set_margin\0")
+            else {
+                return;
+            };
+
+            let ptr: *mut c_void = gtk_win.as_ptr() as *mut c_void;
+            set_edge(ptr, EDGE_LEFT, 1);
+            set_edge(ptr, EDGE_TOP, 1);
+            set_edge(ptr, EDGE_RIGHT, 0);
+            set_edge(ptr, EDGE_BOTTOM, 0);
+
+            set_margin(ptr, EDGE_LEFT, cx);
+            set_margin(ptr, EDGE_TOP, cy);
+            set_margin(ptr, EDGE_RIGHT, 0);
+            set_margin(ptr, EDGE_BOTTOM, 0);
+        }
     }
 
     pub fn init_desktop_layer(win: &WebviewWindow, pos: AnchorPosition) -> bool {
@@ -109,7 +188,6 @@ mod platform {
                     }
                 };
 
-            // Must initialize before GtkWindow is realized
             if gtk_win.is_realized() {
                 gtk_win.unrealize();
             }
@@ -123,9 +201,15 @@ mod platform {
         }
 
         LAYER_ACTIVE.store(true, Ordering::Relaxed);
-        set_anchor(win, pos);
         gtk_win.set_size_request(660, 445);
         gtk_win.resize(1, 1);
+
+        if let Some(saved) = load_saved_position() {
+            apply_xy_margins(win, saved.x, saved.y);
+        } else {
+            set_anchor(win, pos);
+        }
+
         gtk_win.show_all();
         true
     }
@@ -134,40 +218,40 @@ mod platform {
         if !is_layer_shell_active() {
             return;
         }
-        let Ok(gtk_win) = win.gtk_window() else { return };
-        let Some(library) = lib() else { return };
+        let (mw, mh) = monitor_work_size(win);
+        let w = CUR_W.load(Ordering::Relaxed);
+        let h = CUR_H.load(Ordering::Relaxed);
+        let (x, y) = match pos {
+            AnchorPosition::Center => ((mw - w) / 2, (mh - h) / 2),
+            AnchorPosition::BottomRight => (mw - w - EDGE_MARGIN, mh - h - EDGE_MARGIN),
+            AnchorPosition::BottomLeft => (EDGE_MARGIN, mh - h - EDGE_MARGIN),
+            AnchorPosition::TopRight => (mw - w - EDGE_MARGIN, EDGE_MARGIN),
+            AnchorPosition::TopLeft => (EDGE_MARGIN, EDGE_MARGIN),
+        };
+        apply_xy_margins(win, x, y);
+        save_position(SavedPosition {
+            x: POS_X.load(Ordering::Relaxed),
+            y: POS_Y.load(Ordering::Relaxed),
+        });
+    }
 
-        unsafe {
-            let Ok(set_edge): Result<Symbol<unsafe extern "C" fn(*mut c_void, c_int, c_int)>, _> =
-                library.get(b"gtk_layer_set_anchor\0")
-            else {
-                return;
-            };
-            let Ok(set_margin): Result<Symbol<unsafe extern "C" fn(*mut c_void, c_int, c_int)>, _> =
-                library.get(b"gtk_layer_set_margin\0")
-            else {
-                return;
-            };
-
-            let ptr: *mut c_void = gtk_win.as_ptr() as *mut c_void;
-            let (left, right, top, bottom) = match pos {
-                AnchorPosition::Center => (0, 0, 0, 0),
-                AnchorPosition::BottomRight => (0, 1, 0, 1),
-                AnchorPosition::BottomLeft => (1, 0, 0, 1),
-                AnchorPosition::TopRight => (0, 1, 1, 0),
-                AnchorPosition::TopLeft => (1, 0, 1, 0),
-            };
-
-            set_edge(ptr, EDGE_LEFT, left);
-            set_edge(ptr, EDGE_RIGHT, right);
-            set_edge(ptr, EDGE_TOP, top);
-            set_edge(ptr, EDGE_BOTTOM, bottom);
-
-            set_margin(ptr, EDGE_LEFT, if left == 1 { EDGE_MARGIN } else { 0 });
-            set_margin(ptr, EDGE_RIGHT, if right == 1 { EDGE_MARGIN } else { 0 });
-            set_margin(ptr, EDGE_TOP, if top == 1 { EDGE_MARGIN } else { 0 });
-            set_margin(ptr, EDGE_BOTTOM, if bottom == 1 { EDGE_MARGIN } else { 0 });
+    pub fn nudge(win: &WebviewWindow, dx: i32, dy: i32) {
+        if !is_layer_shell_active() {
+            return;
         }
+        let nx = POS_X.load(Ordering::Relaxed) + dx;
+        let ny = POS_Y.load(Ordering::Relaxed) + dy;
+        apply_xy_margins(win, nx, ny);
+    }
+
+    pub fn persist_current_position(_win: &WebviewWindow) {
+        if !is_layer_shell_active() {
+            return;
+        }
+        save_position(SavedPosition {
+            x: POS_X.load(Ordering::Relaxed),
+            y: POS_Y.load(Ordering::Relaxed),
+        });
     }
 
     pub fn set_on_top(win: &WebviewWindow, on_top: bool) {
@@ -188,10 +272,16 @@ mod platform {
     }
 
     pub fn resize(win: &WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+        let w = width as i32;
+        let h = height as i32;
+        CUR_W.store(w, Ordering::Relaxed);
+        CUR_H.store(h, Ordering::Relaxed);
         if is_layer_shell_active() {
             let gtk_win = win.gtk_window().map_err(|e| e.to_string())?;
-            gtk_win.set_size_request(width as i32, height as i32);
+            gtk_win.set_size_request(w, h);
             gtk_win.resize(1, 1);
+            // Keep inside monitor bounds when expanding (e.g. CoverFlow / Themes drawer)
+            apply_xy_margins(win, POS_X.load(Ordering::Relaxed), POS_Y.load(Ordering::Relaxed));
             Ok(())
         } else {
             win.set_size(tauri::LogicalSize::new(width, height))
@@ -204,7 +294,7 @@ mod platform {
 
 #[cfg(target_os = "windows")]
 mod platform {
-    use super::AnchorPosition;
+    use super::{AnchorPosition, SavedPosition, load_saved_position, save_position};
     use tauri::{LogicalPosition, LogicalSize, WebviewWindow};
 
     const GW_HWNDNEXT: u32 = 2;
@@ -241,8 +331,6 @@ mod platform {
         String::from_utf16_lossy(&buf[..len as usize])
     }
 
-    /// Places the widget behind all normal application windows, while strictly staying
-    /// ABOVE the Windows Desktop shell (`Progman` / `WorkerW`) so all clicks & hovers work.
     fn push_behind_apps_above_desktop(win: &WebviewWindow) {
         let Ok(hwnd_wrapper) = win.hwnd() else {
             return;
@@ -285,7 +373,11 @@ mod platform {
 
     pub fn init_desktop_layer(win: &WebviewWindow, pos: AnchorPosition) -> bool {
         let _ = win.set_always_on_top(false);
-        set_anchor(win, pos);
+        if let Some(saved) = load_saved_position() {
+            let _ = win.set_position(LogicalPosition::new(saved.x as f64, saved.y as f64));
+        } else {
+            set_anchor(win, pos);
+        }
         let _ = win.show();
         let _ = win.set_focus();
         true
@@ -311,7 +403,29 @@ mod platform {
             AnchorPosition::TopRight => (mon_w - win_size.0 - margin, margin),
             AnchorPosition::TopLeft => (margin, margin),
         };
-        let _ = win.set_position(LogicalPosition::new(x.max(0.0), y.max(0.0)));
+        let lx = x.max(0.0);
+        let ly = y.max(0.0);
+        let _ = win.set_position(LogicalPosition::new(lx, ly));
+        save_position(SavedPosition {
+            x: lx.round() as i32,
+            y: ly.round() as i32,
+        });
+    }
+
+    pub fn nudge(_win: &WebviewWindow, _dx: i32, _dy: i32) {}
+
+    pub fn persist_current_position(win: &WebviewWindow) {
+        let Ok(pos) = win.outer_position() else { return };
+        let scale = win
+            .current_monitor()
+            .ok()
+            .flatten()
+            .map(|m| m.scale_factor())
+            .unwrap_or(1.0);
+        save_position(SavedPosition {
+            x: (pos.x as f64 / scale).round() as i32,
+            y: (pos.y as f64 / scale).round() as i32,
+        });
     }
 
     pub fn set_on_top(win: &WebviewWindow, on_top: bool) {
@@ -346,6 +460,8 @@ mod platform {
         false
     }
     pub fn set_anchor(_win: &WebviewWindow, _pos: AnchorPosition) {}
+    pub fn nudge(_win: &WebviewWindow, _dx: i32, _dy: i32) {}
+    pub fn persist_current_position(_win: &WebviewWindow) {}
     pub fn set_on_top(win: &WebviewWindow, on_top: bool) {
         let _ = win.set_always_on_top(on_top);
     }
@@ -357,6 +473,6 @@ mod platform {
 }
 
 pub use platform::{
-    init_desktop_layer, is_layer_shell_active, resize, send_to_bottom_if_needed, set_anchor,
-    set_on_top,
+    init_desktop_layer, is_layer_shell_active, nudge, persist_current_position, resize,
+    send_to_bottom_if_needed, set_anchor, set_on_top,
 };

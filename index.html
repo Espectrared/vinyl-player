@@ -1896,11 +1896,46 @@
     }
 
     if (isWidgetMode) {
+      let layerShellDragging = false;
+      let layerDragOriginX = 0;
+      let layerDragOriginY = 0;
+      let isLayerShell = false;
+
+      tauriInvoke('is_layer_shell').then((res) => {
+        isLayerShell = Boolean(res);
+      });
+
       playerCard.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         if (e.target.closest('button, input, .tonearm-pivot, .vol-knob, .widget-controls')) return;
-        tauriInvoke('start_drag');
+        if (isLayerShell) {
+          layerShellDragging = true;
+          layerDragOriginX = e.clientX;
+          layerDragOriginY = e.clientY;
+          playerCard.setPointerCapture(e.pointerId);
+          playerCard.style.cursor = 'grabbing';
+        } else {
+          tauriInvoke('start_drag');
+        }
       });
+
+      playerCard.addEventListener('pointermove', (e) => {
+        if (!layerShellDragging) return;
+        const dx = Math.round(e.clientX - layerDragOriginX);
+        const dy = Math.round(e.clientY - layerDragOriginY);
+        if (dx !== 0 || dy !== 0) {
+          tauriInvoke('nudge_widget', { dx, dy });
+        }
+      });
+
+      const endLayerDrag = () => {
+        if (!layerShellDragging) return;
+        layerShellDragging = false;
+        playerCard.style.cursor = '';
+        tauriInvoke('save_widget_position');
+      };
+      playerCard.addEventListener('pointerup', endLayerDrag);
+      playerCard.addEventListener('pointercancel', endLayerDrag);
 
       widgetPinBtn.addEventListener('click', async () => {
         const pinned = await tauriInvoke('toggle_always_on_top');

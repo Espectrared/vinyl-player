@@ -43,6 +43,21 @@ fn show_windows_error_box(_title: &str, body: &str) {
 }
 
 #[tauri::command]
+fn is_layer_shell() -> bool {
+    desktop_layer::is_layer_shell_active()
+}
+
+#[tauri::command]
+fn nudge_widget(window: WebviewWindow, dx: i32, dy: i32) {
+    desktop_layer::nudge(&window, dx, dy);
+}
+
+#[tauri::command]
+fn save_widget_position(window: WebviewWindow) {
+    desktop_layer::persist_current_position(&window);
+}
+
+#[tauri::command]
 fn start_drag(window: WebviewWindow) -> Result<(), String> {
     if desktop_layer::is_layer_shell_active() {
         return Ok(());
@@ -136,6 +151,9 @@ fn main() {
 
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            is_layer_shell,
+            nudge_widget,
+            save_widget_position,
             start_drag,
             resize_widget,
             toggle_always_on_top,
@@ -147,13 +165,17 @@ fn main() {
                 desktop_layer::init_desktop_layer(&win, AnchorPosition::Center);
 
                 let win_clone = win.clone();
-                win.on_window_event(move |event| {
-                    if let WindowEvent::Focused(false) = event {
+                win.on_window_event(move |event| match event {
+                    WindowEvent::Focused(false) => {
                         desktop_layer::send_to_bottom_if_needed(
                             &win_clone,
                             ALWAYS_ON_TOP.load(Ordering::Relaxed),
                         );
                     }
+                    WindowEvent::Moved(_) => {
+                        desktop_layer::persist_current_position(&win_clone);
+                    }
+                    _ => {}
                 });
             }
 
