@@ -7,8 +7,13 @@ A tactile, spatial vinyl turntable player featuring a 3D CoverFlow album selecto
 </p>
 
 <p align="center">
-  <sub><a href="./assets/demo.mp4">Watch full HD demo video (MP4)</a></sub>
+  <sub><a href="./assets/demo.mp4">Watch full HD demo video (MP4)</a> &nbsp;·&nbsp; <a href="https://github.com/Espectrared/vinyl-player/releases/latest"><strong>Download latest release (Windows .exe &amp; Linux)</strong></a></sub>
 </p>
+
+## Download (Prebuilt Binaries)
+No Rust installation required — grab the ready-to-run binaries from [**Releases**](https://github.com/Espectrared/vinyl-player/releases/latest):
+- **Windows 10/11**: Download `vinyl-player-widget-windows-x86_64.exe` and double-click to launch the transparent desktop widget.
+- **Linux (`x86_64`)**: Download `vinyl-player-widget-linux-x86_64`, run `chmod +x vinyl-player-widget-linux-x86_64`, and launch it (requires `webkit2gtk-4.1`).
 
 ## Highlights
 - **Interactive Turntable**: Spinning vinyl with a draggable tonearm that seeks playback directly, auto-plays on drop, and stops cleanly when returned to rest.

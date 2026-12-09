@@ -1,9 +1,11 @@
+#[cfg(target_os = "linux")]
 use tokio::process::Command;
 
 use super::models::{PlayerState, TrackInfo};
 
 /// Zero-config Linux fallback using `playerctl -p spotify` (MPRIS D-Bus).
 /// Works with Spotify Desktop even before OAuth setup or without Spotify Premium.
+#[cfg(target_os = "linux")]
 async fn run_playerctl(args: &[&str]) -> Option<String> {
     let out = Command::new("playerctl")
         .arg("-p")
@@ -17,6 +19,11 @@ async fn run_playerctl(args: &[&str]) -> Option<String> {
     } else {
         None
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn run_playerctl(_args: &[&str]) -> Option<String> {
+    None
 }
 
 pub async fn is_available() -> bool {
