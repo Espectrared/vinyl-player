@@ -34,15 +34,11 @@ jobs:
       - name: Build Windows Desktop Widget (.exe)
         run: cargo build --release --locked --manifest-path desktop/Cargo.toml
 
-      - name: Build Windows Standalone Backend (.exe)
-        run: cargo build --release --locked --manifest-path backend/Cargo.toml
-
       - name: Stage Windows artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-win
           Copy-Item desktop/target/release/vinyl-player-widget.exe dist-win/vinyl-player-widget-windows-x86_64.exe
-          Copy-Item backend/target/release/vinyl-player-backend.exe dist-win/vinyl-player-backend-windows-x86_64.exe
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -79,14 +75,10 @@ jobs:
       - name: Build Linux Desktop Widget
         run: cargo build --release --locked --manifest-path desktop/Cargo.toml
 
-      - name: Build Linux Standalone Backend
-        run: cargo build --release --locked --manifest-path backend/Cargo.toml
-
       - name: Stage Linux artifacts
         run: |
           mkdir -p dist-linux
           cp desktop/target/release/vinyl-player-widget dist-linux/vinyl-player-widget-linux-x86_64
-          cp backend/target/release/vinyl-player-backend dist-linux/vinyl-player-backend-linux-x86_64
           chmod +x dist-linux/*
 
       - name: Upload Linux artifacts
@@ -127,7 +119,6 @@ jobs:
 
           - `vinyl-player-widget-windows-x86_64.exe` — Transparent desktop widget + embedded Spotify backend for Windows 10/11 (WebView2).
           - `vinyl-player-widget-linux-x86_64` — Transparent desktop widget + embedded Spotify backend for Linux (requires `webkit2gtk-4.1`).
-          - `vinyl-player-backend-*` — Ultra-low-RAM (~4 MB) standalone Spotify web daemon.
 
           Verify downloads using `SHA256SUMS.txt`.
           EOF
