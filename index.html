@@ -56,14 +56,14 @@
 
     .ambient-glow {
       position: absolute;
-      width: 680px;
-      height: 440px;
+      width: 920px;
+      height: 620px;
       border-radius: 50%;
-      filter: blur(110px);
-      opacity: 0.35;
+      opacity: 0.34;
       pointer-events: none;
-      transition: background 0.9s var(--ease-out), opacity 0.5s ease;
-      transform: translateY(-24px);
+      background: radial-gradient(ellipse at center, var(--glow-color, #1a7f8a) 0%, transparent 68%);
+      transition: opacity 0.4s ease;
+      transform: translate3d(0, -24px, 0);
     }
 
     /* ── Main Content Wrapper ── */
@@ -74,13 +74,12 @@
       flex-direction: column;
       align-items: center;
       gap: 18px;
-      transition: transform 0.6s var(--ease-spring), opacity 0.45s ease;
+      transition: transform 0.45s var(--ease-spring), opacity 0.35s ease;
     }
 
     .player-wrapper.coverflow-open {
-      transform: translateY(-120px) scale(0.86);
-      opacity: 0.45;
-      filter: blur(3px);
+      transform: translate3d(0, -110px, 0) scale(0.88);
+      opacity: 0.35;
       pointer-events: none;
     }
 
@@ -100,9 +99,9 @@
       max-height: min(460px, 78vh);
       padding: 14px;
       border-radius: 22px;
-      background: rgba(28, 26, 24, 0.72);
-      backdrop-filter: blur(32px) saturate(150%);
-      -webkit-backdrop-filter: blur(32px) saturate(150%);
+      background: rgba(28, 26, 24, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border: 1px solid rgba(255, 255, 255, 0.16);
       box-shadow: 0 28px 60px rgba(0, 0, 0, 0.5);
       z-index: 30;
@@ -110,14 +109,17 @@
       flex-direction: column;
       gap: 10px;
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
       transition:
-        opacity 0.3s var(--ease-out),
-        transform 0.4s var(--ease-spring);
+        opacity 0.25s var(--ease-out),
+        transform 0.35s var(--ease-spring),
+        visibility 0.25s;
     }
 
     .theme-drawer.open {
       opacity: 1;
+      visibility: visible;
       pointer-events: auto;
       transform: translateY(-50%) translateX(0) scale(1);
     }
@@ -250,23 +252,21 @@
       overflow: hidden;
     }
 
-    /* Subtle paper/matte grain overlay */
+    /* Subtle satin sheen overlay (GPU-friendly, zero feTurbulence repaint) */
     .player-card::before {
       content: "";
       position: absolute;
       inset: 0;
       border-radius: inherit;
       pointer-events: none;
-      opacity: var(--grain-opacity, 0.035);
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-      mix-blend-mode: overlay;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.08) 0%, transparent 48%, rgba(0, 0, 0, 0.05) 100%);
     }
 
     /* Theme 1: Frosted Glass */
     .player-card[data-theme="glass"] {
       background: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%);
-      backdrop-filter: blur(42px) saturate(160%);
-      -webkit-backdrop-filter: blur(42px) saturate(160%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
       border: 1px solid rgba(255, 255, 255, 0.28);
       box-shadow:
         0 32px 72px -12px rgba(0, 0, 0, 0.5),
@@ -318,9 +318,9 @@
 
     /* Theme 4: Smoked Obsidian / Dark (matches screenshots 2, 5, 6) */
     .player-card[data-theme="dark"] {
-      background: linear-gradient(155deg, rgba(64, 58, 53, 0.86) 0%, rgba(36, 33, 30, 0.92) 100%);
-      backdrop-filter: blur(42px) saturate(135%);
-      -webkit-backdrop-filter: blur(42px) saturate(135%);
+      background: linear-gradient(155deg, rgba(64, 58, 53, 0.9) 0%, rgba(36, 33, 30, 0.95) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
       border: 1px solid rgba(255, 255, 255, 0.12);
       box-shadow:
         0 34px 76px -12px rgba(0, 0, 0, 0.65),
@@ -893,9 +893,9 @@
       gap: 14px;
       padding: 8px 16px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.13);
-      backdrop-filter: blur(28px) saturate(150%);
-      -webkit-backdrop-filter: blur(28px) saturate(150%);
+      background: rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border: 1px solid rgba(255, 255, 255, 0.18);
       box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
       color: rgba(255, 255, 255, 0.9);
@@ -1013,9 +1013,9 @@
       width: min(350px, 90vw);
       padding: 16px;
       border-radius: 20px;
-      background: rgba(24, 23, 21, 0.86);
-      backdrop-filter: blur(32px) saturate(150%);
-      -webkit-backdrop-filter: blur(32px) saturate(150%);
+      background: rgba(24, 23, 21, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border: 1px solid rgba(255, 255, 255, 0.16);
       box-shadow: 0 24px 54px rgba(0, 0, 0, 0.55);
       color: #f5f5f7;
@@ -1024,13 +1024,15 @@
       flex-direction: column;
       gap: 10px;
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
-      transition: opacity 0.25s ease, transform 0.3s var(--ease-spring);
+      transition: opacity 0.22s ease, transform 0.28s var(--ease-spring), visibility 0.22s;
       font-size: 12.5px;
     }
 
     .spotify-popover.open {
       opacity: 1;
+      visibility: visible;
       pointer-events: auto;
       transform: translateX(-50%) translateY(0) scale(1);
     }
@@ -1104,16 +1106,16 @@
       align-items: center;
       justify-content: flex-end;
       padding-bottom: 44px;
-      background: radial-gradient(circle at 50% 60%, rgba(16, 15, 14, 0.42) 0%, rgba(10, 9, 8, 0.78) 100%);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      background: radial-gradient(circle at 50% 60%, rgba(16, 15, 14, 0.72) 0%, rgba(10, 9, 8, 0.92) 100%);
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
-      transition: opacity 0.4s var(--ease-out);
+      transition: opacity 0.3s var(--ease-out), visibility 0.3s;
     }
 
     .coverflow-overlay.open {
       opacity: 1;
+      visibility: visible;
       pointer-events: auto;
     }
 
@@ -1127,9 +1129,8 @@
       gap: 16px;
       padding: 8px 18px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.12);
       border: 1px solid rgba(255, 255, 255, 0.16);
-      backdrop-filter: blur(20px);
       font-size: 12.5px;
       color: rgba(255, 255, 255, 0.86);
     }
@@ -1174,7 +1175,6 @@
       margin-top: -105px;
       margin-left: -105px;
       transform-style: preserve-3d;
-      will-change: transform, filter;
       cursor: pointer;
     }
 
@@ -1187,6 +1187,15 @@
       background: #000;
       box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
       border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .cf-card-dim {
+      position: absolute;
+      inset: 0;
+      background: #000;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 3;
     }
 
     .cf-card-face svg {
@@ -1214,8 +1223,7 @@
       border-radius: 12px;
       overflow: hidden;
       transform: scaleY(-1);
-      opacity: 0.35;
-      filter: blur(1px);
+      opacity: 0.3;
     }
 
     .cf-reflection-fade {
@@ -1766,10 +1774,21 @@
       return `${m}:${rem < 10 ? '0' : ''}${rem}`;
     }
 
-    function updateTonearmAndTime() {
+    let lastDisplayedTime = '';
+    let lastRenderedNeedleDeg = -999;
+
+    function setAmbientGlowColor(color) {
+      ambientGlow.style.setProperty('--glow-color', color);
+    }
+
+    function updateTonearmAndTime(force = false) {
       const dur = spotifyLiveSource !== 'none' ? liveDurationSec : TRACKS[currentIndex].duration;
       const currentSec = progress * dur;
-      trackTime.textContent = `${formatTime(currentSec)} / ${formatTime(dur)}`;
+      const timeStr = `${formatTime(currentSec)} / ${formatTime(dur)}`;
+      if (force || timeStr !== lastDisplayedTime) {
+        lastDisplayedTime = timeStr;
+        trackTime.textContent = timeStr;
+      }
 
       if (!isDraggingNeedle) {
         const isOnRecord = isPlaying || progress > 0;
@@ -1777,7 +1796,10 @@
           ? ARM_MIN_DEG + progress * (ARM_MAX_DEG - ARM_MIN_DEG)
           : 0;
       }
-      tonearmPivot.style.transform = `rotate(${needleDeg.toFixed(2)}deg)`;
+      if (force || isDraggingNeedle || Math.abs(needleDeg - lastRenderedNeedleDeg) >= 0.05) {
+        lastRenderedNeedleDeg = needleDeg;
+        tonearmPivot.style.transform = `rotate(${needleDeg.toFixed(2)}deg)`;
+      }
     }
 
     // ── Render Player Track ──
@@ -1795,10 +1817,42 @@
       vinylLabelArtist.textContent = track.artist;
 
       if (!PALETTE_THEMES.some((t) => t.id === activeTheme)) {
-        ambientGlow.style.background = track.accent;
+        setAmbientGlowColor(track.accent);
       }
 
-      updateTonearmAndTime();
+      updateTonearmAndTime(true);
+    }
+
+    function applyColorFromCoverImage(imgEl) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 12;
+        canvas.height = 12;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(imgEl, 0, 0, 12, 12);
+        const data = ctx.getImageData(0, 0, 12, 12).data;
+        let r = 0, g = 0, b = 0, count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          r += data[i];
+          g += data[i + 1];
+          b += data[i + 2];
+          count++;
+        }
+        if (count > 0) {
+          const toHex = (n) => Math.round(n / count).toString(16).padStart(2, '0');
+          const hex = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+          const isLight = hexLuminance(hex) > 0.42;
+          vinylLabel.style.background = hex;
+          vinylLabel.style.color = isLight ? '#151619' : '#f5f5f7';
+          if (!PALETTE_THEMES.some((t) => t.id === activeTheme)) {
+            setAmbientGlowColor(hex);
+          }
+        }
+      } catch (_) {
+        // Fallback neutral matte charcoal if CORS blocks canvas read
+        vinylLabel.style.background = '#2b2a28';
+        vinylLabel.style.color = '#f2f0eb';
+      }
     }
 
     function renderLiveSpotifyTrack(track) {
@@ -1810,11 +1864,19 @@
       trackArtist.textContent = track.artist;
       vinylLabelTitle.textContent = track.title;
       vinylLabelArtist.textContent = track.artist;
-      vinylLabel.style.background = '#1db954';
-      vinylLabel.style.color = '#06150c';
+      // Neutral default while cover color loads (never Spotify green)
+      vinylLabel.style.background = '#2b2a28';
+      vinylLabel.style.color = '#f2f0eb';
 
       if (track.cover_url) {
-        albumCoverSvg.innerHTML = `<img src="${track.cover_url}" alt="${track.title.replace(/"/g, '&quot;')}" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
+        albumCoverSvg.innerHTML = '';
+        const img = document.createElement('img');
+        img.crossOrigin = 'anonymous';
+        img.src = track.cover_url;
+        img.alt = track.title;
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+        img.addEventListener('load', () => applyColorFromCoverImage(img));
+        albumCoverSvg.appendChild(img);
       }
     }
 
@@ -2014,7 +2076,7 @@
       if (!pal) {
         clearInlinePaletteStyles();
         playerCard.dataset.theme = themeId;
-        ambientGlow.style.background = TRACKS[currentIndex].accent;
+        setAmbientGlowColor(TRACKS[currentIndex].accent);
         return;
       }
 
@@ -2034,7 +2096,7 @@
       playerCard.style.setProperty('--arm-base', isLight ? 'rgba(255, 255, 255, 0.62)' : 'rgba(15, 16, 20, 0.5)');
       playerCard.style.setProperty('--arm-head', avgLum > 0.72 ? '#26272b' : '#f5f6f8');
       playerCard.style.setProperty('--grain-opacity', '0.035');
-      ambientGlow.style.background = c4;
+      setAmbientGlowColor(c4);
     }
 
     function commitTheme(themeId) {
@@ -2141,10 +2203,16 @@
     let cfVelocity = 0;
     let cfLastInt = 0;
     let cfCards = [];
+    let cfRafId = null;
     let isDragging = false;
     let dragStartX = 0;
     let dragStartTarget = 0;
     let dragMoved = false;
+
+    function wakeCoverFlowAnim() {
+      if (!coverflowOpen || cfRafId !== null) return;
+      cfRafId = requestAnimationFrame(updateCoverFlowTransforms);
+    }
 
     function buildCoverFlow() {
       coverflowStage.innerHTML = '';
@@ -2152,7 +2220,7 @@
         const card = document.createElement('div');
         card.className = 'cf-card';
         card.innerHTML = `
-          <div class="cf-card-face">${item.artHtml}</div>
+          <div class="cf-card-face">${item.artHtml}<div class="cf-card-dim"></div></div>
           <div class="cf-reflection" aria-hidden="true">
             <div class="cf-reflection-inner">${item.artHtml}</div>
             <div class="cf-reflection-fade"></div>
@@ -2164,33 +2232,16 @@
             selectTrackFromCoverFlow(i);
           } else {
             cfTarget = i;
+            wakeCoverFlowAnim();
           }
         });
         coverflowStage.appendChild(card);
-        return card;
+        return { el: card, dim: card.querySelector('.cf-card-dim') };
       });
     }
 
-    function updateCoverFlowTransforms() {
-      // Critically damped spring step
-      const stiffness = 0.16;
-      const damping = 0.72;
-      const force = (cfTarget - cfCurrent) * stiffness;
-      cfVelocity = (cfVelocity + force) * damping;
-      cfCurrent += cfVelocity;
-
-      const maxIdx = Math.max(0, coverflowItems.length - 1);
-      const rounded = Math.max(0, Math.min(maxIdx, Math.round(cfCurrent)));
-      if (rounded !== cfLastInt && coverflowItems[rounded]) {
-        if (coverflowOpen) {
-          playTick(rounded > cfLastInt ? 'left' : 'right', Math.abs(cfVelocity) * 400);
-        }
-        cfLastInt = rounded;
-        cfTitle.textContent = coverflowItems[rounded].title;
-        cfArtist.textContent = coverflowItems[rounded].artist;
-      }
-
-      cfCards.forEach((card, index) => {
+    function applyCoverFlowFrame() {
+      cfCards.forEach((entry, index) => {
         const pos = index - cfCurrent;
         const absPos = Math.abs(pos);
 
@@ -2202,14 +2253,43 @@
             : CF_CENTER_GAP + (absPos - 1) * CF_STACK_SPACING;
         const z = absPos > 0.5 ? -200 : absPos * -400;
         const zIndex = Math.round(1000 - absPos * 10);
-        const brightness = absPos < 0.5 ? 1 : Math.max(0.45, 0.7 - absPos * 0.08);
+        const dimOpacity = absPos < 0.5 ? 0 : Math.min(0.55, 0.28 + absPos * 0.08);
 
-        card.style.transform = `translate3d(${x}px, 0, ${z}px) rotateY(${rotateY}deg)`;
-        card.style.zIndex = zIndex;
-        card.style.filter = `brightness(${brightness})`;
+        entry.el.style.transform = `translate3d(${x.toFixed(1)}px, 0, ${z.toFixed(1)}px) rotateY(${rotateY.toFixed(1)}deg)`;
+        entry.el.style.zIndex = zIndex;
+        entry.dim.style.opacity = dimOpacity.toFixed(2);
       });
+    }
 
-      requestAnimationFrame(updateCoverFlowTransforms);
+    function updateCoverFlowTransforms() {
+      cfRafId = null;
+      if (!coverflowOpen) return;
+
+      // Critically damped spring step
+      const stiffness = 0.16;
+      const damping = 0.72;
+      const force = (cfTarget - cfCurrent) * stiffness;
+      cfVelocity = (cfVelocity + force) * damping;
+      cfCurrent += cfVelocity;
+
+      const maxIdx = Math.max(0, coverflowItems.length - 1);
+      const rounded = Math.max(0, Math.min(maxIdx, Math.round(cfCurrent)));
+      if (rounded !== cfLastInt && coverflowItems[rounded]) {
+        playTick(rounded > cfLastInt ? 'left' : 'right', Math.abs(cfVelocity) * 400);
+        cfLastInt = rounded;
+        cfTitle.textContent = coverflowItems[rounded].title;
+        cfArtist.textContent = coverflowItems[rounded].artist;
+      }
+
+      applyCoverFlowFrame();
+
+      if (isDragging || Math.abs(cfTarget - cfCurrent) > 0.001 || Math.abs(cfVelocity) > 0.001) {
+        cfRafId = requestAnimationFrame(updateCoverFlowTransforms);
+      } else {
+        cfCurrent = cfTarget;
+        cfVelocity = 0;
+        applyCoverFlowFrame();
+      }
     }
 
     function openCoverFlow() {
@@ -2219,17 +2299,23 @@
       const initial = Math.min(currentIndex, Math.max(0, coverflowItems.length - 1));
       cfTarget = initial;
       cfCurrent = initial;
+      cfVelocity = 0;
       cfLastInt = initial;
       if (coverflowItems[initial]) {
         cfTitle.textContent = coverflowItems[initial].title;
         cfArtist.textContent = coverflowItems[initial].artist;
       }
+      applyCoverFlowFrame();
       playerWrapper.classList.add('coverflow-open');
       coverflowOverlay.classList.add('open');
     }
 
     function closeCoverFlow() {
       coverflowOpen = false;
+      if (cfRafId !== null) {
+        cancelAnimationFrame(cfRafId);
+        cfRafId = null;
+      }
       playerWrapper.classList.remove('coverflow-open');
       coverflowOverlay.classList.remove('open');
     }
@@ -2282,6 +2368,7 @@
         }
       }
       cfTarget = Math.max(0, Math.min(coverflowItems.length - 1, dragStartTarget - dx / 130));
+      wakeCoverFlowAnim();
     });
 
     const endDrag = () => {
@@ -2294,6 +2381,7 @@
       dragPointerId = null;
       hasPointerCapture = false;
       cfTarget = Math.max(0, Math.min(coverflowItems.length - 1, Math.round(cfTarget)));
+      wakeCoverFlowAnim();
       setTimeout(() => { dragMoved = false; }, 50);
     };
     coverflowStage.addEventListener('pointerup', endDrag);
@@ -2308,6 +2396,7 @@
       if (Math.abs(wheelAccum) > 45) {
         const dir = wheelAccum > 0 ? 1 : -1;
         cfTarget = Math.max(0, Math.min(coverflowItems.length - 1, Math.round(cfTarget) + dir));
+        wakeCoverFlowAnim();
         wheelAccum = 0;
       }
     }, { passive: false });
@@ -2322,8 +2411,10 @@
       }
       if (e.key === 'ArrowRight') {
         cfTarget = Math.min(coverflowItems.length - 1, Math.round(cfTarget) + 1);
+        wakeCoverFlowAnim();
       } else if (e.key === 'ArrowLeft') {
         cfTarget = Math.max(0, Math.round(cfTarget) - 1);
+        wakeCoverFlowAnim();
       } else if (e.key === 'Enter') {
         selectTrackFromCoverFlow(Math.round(cfTarget));
       } else if (e.key === 'Escape') {
@@ -2466,7 +2557,6 @@
     updateVolumeUI(false);
     buildThemeDrawer();
     buildCoverFlow();
-    requestAnimationFrame(updateCoverFlowTransforms);
     requestAnimationFrame(updatePlaybackLoop);
     checkBackendStatus();
     setInterval(pollSpotifyState, 1800);
