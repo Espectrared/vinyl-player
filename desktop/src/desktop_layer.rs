@@ -207,12 +207,16 @@ mod platform {
     use super::AnchorPosition;
     use tauri::{LogicalPosition, LogicalSize, WebviewWindow};
 
-    const HWND_BOTTOM: isize = 1;
+    const GW_HWNDNEXT: u32 = 2;
     const SWP_NOSIZE: u32 = 0x0001;
     const SWP_NOMOVE: u32 = 0x0002;
     const SWP_NOACTIVATE: u32 = 0x0010;
 
     unsafe extern "system" {
+        fn GetTopWindow(hwnd: isize) -> isize;
+        fn GetWindow(hwnd: isize, ucmd: u32) -> isize;
+        fn IsWindowVisible(hwnd: isize) -> i32;
+        fn GetClassNameW(hwnd: isize, lpclassname: *mut u16, nmaxcount: i32) -> i32;
         fn SetWindowPos(
             hwnd: isize,
             hwnd_insert_after: isize,
@@ -228,12 +232,47 @@ mod platform {
         false
     }
 
-    fn push_to_desktop_bottom(win: &WebviewWindow) {
-        if let Ok(hwnd) = win.hwnd() {
-            unsafe {
+    fn window_class_name(hwnd: isize) -> String {
+        let mut buf = [0u16; 128];
+        let len = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        if len <= 0 {
+            return String::new();
+        }
+        String::from_utf16_lossy(&buf[..len as usize])
+    }
+
+    /// Places the widget behind all normal application windows, while strictly staying
+    /// ABOVE the Windows Desktop shell (`Progman` / `WorkerW`) so all clicks & hovers work.
+    fn push_behind_apps_above_desktop(win: &WebviewWindow) {
+        let Ok(hwnd_wrapper) = win.hwnd() else {
+            return;
+        };
+        let my_hwnd = hwnd_wrapper.0 as isize;
+        unsafe {
+            let mut target_after: isize = 0;
+            let mut cur = GetTopWindow(0);
+            let mut guard = 0;
+            while cur != 0 && guard < 512 {
+                guard += 1;
+                if cur != my_hwnd && IsWindowVisible(cur) != 0 {
+                    let cls = window_class_name(cur);
+                    if cls == "Progman" || cls == "WorkerW" {
+                        break;
+                    }
+                    if !cls.is_empty()
+                        && cls != "Shell_TrayWnd"
+                        && cls != "Shell_SecondaryTrayWnd"
+                        && cls != "NotifyIconOverflowWindow"
+                    {
+                        target_after = cur;
+                    }
+                }
+                cur = GetWindow(cur, GW_HWNDNEXT);
+            }
+            if target_after != 0 {
                 SetWindowPos(
-                    hwnd.0 as isize,
-                    HWND_BOTTOM,
+                    my_hwnd,
+                    target_after,
                     0,
                     0,
                     0,
@@ -247,8 +286,6 @@ mod platform {
     pub fn init_desktop_layer(win: &WebviewWindow, pos: AnchorPosition) -> bool {
         let _ = win.set_always_on_top(false);
         set_anchor(win, pos);
-        // Show in foreground on initial double-click so the user sees it immediately;
-        // it automatically settles behind other windows (HWND_BOTTOM) once unfocused.
         let _ = win.show();
         let _ = win.set_focus();
         true
@@ -280,7 +317,7 @@ mod platform {
     pub fn set_on_top(win: &WebviewWindow, on_top: bool) {
         let _ = win.set_always_on_top(on_top);
         if !on_top {
-            push_to_desktop_bottom(win);
+            push_behind_apps_above_desktop(win);
         }
     }
 
@@ -291,7 +328,7 @@ mod platform {
 
     pub fn send_to_bottom_if_needed(win: &WebviewWindow, on_top: bool) {
         if !on_top {
-            push_to_desktop_bottom(win);
+            push_behind_apps_above_desktop(win);
         }
     }
 }
