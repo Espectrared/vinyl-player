@@ -2,7 +2,7 @@
 reproductor/
 seleccion de album-musica/
 paletas de colores/
-demo.mp4
+/demo.mp4
 
 # Backend & Desktop build & local secrets
 backend/target/

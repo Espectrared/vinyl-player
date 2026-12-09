@@ -1,27 +1,47 @@
 # Vinyl Player
 
-Tactile, spatial vinyl turntable player with a 3D CoverFlow album selector, interactive scrubbing tonearm, vintage rotary volume knob, 26 real-time themes, an ultra-low-RAM Rust Spotify backend (~4 MB RSS), and a cross-platform transparent desktop widget (Linux + Windows via Tauri v2).
+A tactile, spatial vinyl turntable player featuring a 3D CoverFlow album selector, interactive scrubbing tonearm, vintage rotary volume knob, 26 real-time themes, an ultra-low-RAM Rust Spotify backend (~4 MB RSS), and a cross-platform transparent desktop widget for **Linux** and **Windows** (Tauri v2).
+
+<p align="center">
+  <img src="./assets/demo.gif" alt="Vinyl Player interactive demo" width="760" />
+</p>
+
+<p align="center">
+  <sub><a href="./assets/demo.mp4">Watch full HD demo video (MP4)</a></sub>
+</p>
+
+## Highlights
+- **Interactive Turntable**: Spinning vinyl with a draggable tonearm that seeks playback directly, auto-plays on drop, and stops cleanly when returned to rest.
+- **Dual Display Modes**: Switch between classic **Album Sleeve + Vinyl** and **Real Spinning Vinyl** with the album artwork centered on the vinyl label.
+- **3D CoverFlow Selector**: Perspective album carousel with spring physics, drag, mouse wheel, and keyboard navigation (`←` / `→`, `Enter`, `Esc`), synced with your Spotify albums & playlists.
+- **26 Live-Preview Themes**: 4 core materials + 22 curated 5-color palettes previewed in real time from a lateral glassmorphic drawer.
+- **Vintage Rotary Volume Knob**: Drag vertically, scroll with the mouse wheel, or double-click to mute — synced live with Spotify volume.
+- **Ultra-Low-RAM Rust Backend**: Single-threaded async daemon (~**4 MB RAM**, 1 OS thread, 2.4 MB binary) with OAuth 2.0 PKCE for Spotify Web API + automatic Linux MPRIS (`playerctl`) fallback.
+- **Cross-Platform Desktop Widget**: Frameless, transparent, draggable floating widget with System Tray support for **Linux (Wayland/X11)** and **Windows (WebView2)**.
 
 ## Repository Structure
 - `index.html` — Zero-build interactive UI (Web mode + transparent Desktop Widget mode via `?widget=1`).
 - `backend/` — Reusable Rust core (`src/core/`) and standalone low-RAM HTTP daemon (`127.0.0.1:8888`).
-- `desktop/` — Cross-platform **Tauri v2** transparent desktop widget (reuses `backend/` embedded in-process, works on **Linux** and **Windows**).
-- Branch `quickshell-native` — Clean baseline preserved for a future native Linux/Wayland Quickshell QML widget.
+- `desktop/` — Cross-platform **Tauri v2** transparent desktop widget (reuses `backend/` embedded in-process).
+- Branch [`quickshell-native`](../../tree/quickshell-native) — Clean baseline preserved for a future native Linux/Wayland Quickshell QML widget.
 
 ## Running the Desktop Widget (Linux & Windows)
+
+### Linux
 ```bash
 cd desktop
 cargo build --release
 ./target/release/vinyl-player-widget
 ```
-On Windows (PowerShell, with Rust + WebView2 included in Windows 10/11):
+
+### Windows (PowerShell)
 ```powershell
 cd desktop
 cargo build --release
 .\target\release\vinyl-player-widget.exe
 ```
 
-## Running Standalone Web Daemon Only
+## Running the Standalone Web Daemon Only
 ```bash
 cd backend
 cargo build --release
