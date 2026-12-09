@@ -55,8 +55,8 @@ cargo build --release
 Then open `http://127.0.0.1:8888`.
 
 ## Connecting Spotify
-1. **Spotify Web API (OAuth 2.0 PKCE)**:
+1. **Zero-Setup Local Mode (Windows SMTC & Linux MPRIS)**:
+   - Just open **Spotify Desktop** on **Windows 10/11** (or Linux with `playerctl`) and play any song — the widget automatically syncs live title, artist, album art, Play/Pause, Next/Previous, and Tonearm Seek with **no Client ID or Spotify Developer account required**.
+2. **Spotify Web API (OAuth 2.0 PKCE — Optional for CoverFlow Library & Remote Volume)**:
    - Create an app at https://developer.spotify.com/dashboard and add Redirect URI `http://127.0.0.1:8888/callback`.
    - Click **Spotify** in the bottom dock, paste your **Client ID**, and click **Guardar y Conectar**.
-2. **Spotify Desktop Local Fallback (Linux MPRIS)**:
-   - When Spotify Desktop is running on Linux (`playerctl`), Play/Pause, Next, Previous, Tonearm Seek, and Rotary Volume sync automatically.

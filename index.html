@@ -1915,9 +1915,9 @@
     // ── Backend Integration State ──
     const API_BASE = location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8888';
     let backendOnline = false;
-    let spotifyLiveSource = 'none'; // 'spotify_api' | 'spotify_idle' | 'spotify_error' | 'mpris' | 'none'
+    let spotifyLiveSource = 'none'; // 'spotify_api' | 'spotify_idle' | 'spotify_error' | 'mpris' | 'smtc' | 'none'
     function isLiveSource() {
-      return spotifyLiveSource === 'spotify_api' || spotifyLiveSource === 'mpris';
+      return spotifyLiveSource === 'spotify_api' || spotifyLiveSource === 'mpris' || spotifyLiveSource === 'smtc';
     }
     let liveDurationSec = 198;
     let lastLiveTrackId = null;
@@ -2669,11 +2669,15 @@
       try {
         const st = await apiRequest('/api/player/state');
         spotifyLiveSource = st.source || 'none';
-        const isLivePlayback = spotifyLiveSource === 'spotify_api' || spotifyLiveSource === 'mpris';
+        const isLivePlayback = isLiveSource();
         const hasWarn = spotifyLiveSource === 'spotify_error' || spotifyLiveSource === 'spotify_idle';
 
         spotifyDot.classList.toggle('connected', isLivePlayback);
         spotifyDot.classList.toggle('warn', !isLivePlayback && hasWarn);
+
+        if (spotifyLiveSource === 'smtc' || spotifyLiveSource === 'mpris') {
+          spotifyDockLabel.textContent = 'Spotify Local';
+        }
 
         if (st.error) {
           showSpotifyError(st.error);
@@ -2717,7 +2721,7 @@
         } else if (st.mpris_available) {
           spotifyDot.classList.add('connected');
           spotifyDockLabel.textContent = 'Spotify Local';
-          spotifyStatusText.textContent = '✓ Spotify Desktop local detectado (MPRIS). Opcional: añade tu Client ID para CoverFlow con tus álbumes.';
+          spotifyStatusText.textContent = '✓ Reproductor local detectado automáticamente (sin Client ID). Opcional: enlaza Spotify Web API para ver tus álbumes en CoverFlow.';
           spotifyClientIdInput.style.display = 'block';
           spotifyConnectBtn.style.display = 'inline-block';
           spotifyConnectBtn.textContent = st.configured ? 'Conectar Web API' : 'Guardar y Conectar';

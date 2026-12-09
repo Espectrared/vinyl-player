@@ -12,8 +12,8 @@ use tokio::sync::Mutex;
 
 use crate::core::{
     config::AppConfig,
+    local,
     models::{AuthStatus, ConfigRequest, PlayRequest, PlayerState, SeekRequest, VolumeRequest},
-    mpris,
     spotify::SpotifyClient,
 };
 
@@ -93,7 +93,7 @@ async fn auth_status(State(state): State<AppState>) -> impl IntoResponse {
         configured: sp.is_configured(),
         authenticated: sp.is_authenticated(),
         redirect_uri: sp.config.redirect_uri(),
-        mpris_available: mpris::is_available().await,
+        mpris_available: local::is_available().await,
         client_id_hint: sp.client_id_hint(),
     };
     Json(status)
@@ -158,8 +158,8 @@ async fn player_state(State(state): State<AppState>) -> impl IntoResponse {
             Ok(Some(ps)) => return (StatusCode::OK, Json(json!(ps))),
             Ok(None) => {
                 drop(sp);
-                if let Some(local) = mpris::get_state().await {
-                    return (StatusCode::OK, Json(json!(local)));
+                if let Some(local_state) = local::get_state().await {
+                    return (StatusCode::OK, Json(json!(local_state)));
                 }
                 return (
                     StatusCode::OK,
@@ -180,8 +180,8 @@ async fn player_state(State(state): State<AppState>) -> impl IntoResponse {
             Err(e) => {
                 eprintln!("[Spotify API error] {e}");
                 drop(sp);
-                if let Some(local) = mpris::get_state().await {
-                    return (StatusCode::OK, Json(json!(local)));
+                if let Some(local_state) = local::get_state().await {
+                    return (StatusCode::OK, Json(json!(local_state)));
                 }
                 return (
                     StatusCode::OK,
@@ -200,8 +200,8 @@ async fn player_state(State(state): State<AppState>) -> impl IntoResponse {
     }
     drop(sp);
 
-    if let Some(local) = mpris::get_state().await {
-        return (StatusCode::OK, Json(json!(local)));
+    if let Some(local_state) = local::get_state().await {
+        return (StatusCode::OK, Json(json!(local_state)));
     }
 
     (
@@ -238,8 +238,8 @@ async fn player_play(
             }
             Err(e) => {
                 drop(sp);
-                if mpris::play().await.is_ok() {
-                    return (StatusCode::OK, Json(json!({ "ok": true, "source": "mpris" })));
+                if local::play().await.is_ok() {
+                    return (StatusCode::OK, Json(json!({ "ok": true, "source": "local" })));
                 }
                 return (StatusCode::BAD_GATEWAY, Json(json!({ "error": e })));
             }
@@ -247,8 +247,8 @@ async fn player_play(
     }
     drop(sp);
 
-    match mpris::play().await {
-        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "mpris" }))),
+    match local::play().await {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "local" }))),
         Err(e) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": e }))),
     }
 }
@@ -263,8 +263,8 @@ async fn player_pause(State(state): State<AppState>) -> impl IntoResponse {
     }
     drop(sp);
 
-    match mpris::pause().await {
-        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "mpris" }))),
+    match local::pause().await {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "local" }))),
         Err(e) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": e }))),
     }
 }
@@ -279,8 +279,8 @@ async fn player_next(State(state): State<AppState>) -> impl IntoResponse {
     }
     drop(sp);
 
-    match mpris::next_track().await {
-        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "mpris" }))),
+    match local::next_track().await {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "local" }))),
         Err(e) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": e }))),
     }
 }
@@ -295,8 +295,8 @@ async fn player_prev(State(state): State<AppState>) -> impl IntoResponse {
     }
     drop(sp);
 
-    match mpris::prev_track().await {
-        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "mpris" }))),
+    match local::prev_track().await {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "local" }))),
         Err(e) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": e }))),
     }
 }
@@ -314,8 +314,8 @@ async fn player_seek(
     }
     drop(sp);
 
-    match mpris::seek(payload.position_ms).await {
-        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "mpris" }))),
+    match local::seek(payload.position_ms).await {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "local" }))),
         Err(e) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": e }))),
     }
 }
@@ -333,8 +333,8 @@ async fn player_volume(
     }
     drop(sp);
 
-    match mpris::set_volume(payload.volume_percent).await {
-        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "mpris" }))),
+    match local::set_volume(payload.volume_percent).await {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "source": "local" }))),
         Err(e) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": e }))),
     }
 }
