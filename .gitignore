@@ -4,8 +4,10 @@ seleccion de album-musica/
 paletas de colores/
 demo.mp4
 
-# Backend build & local secrets
+# Backend & Desktop build & local secrets
 backend/target/
+desktop/target/
+desktop/gen/
 .env
 *.local
 tokens.json

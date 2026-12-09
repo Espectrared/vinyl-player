@@ -29,6 +29,72 @@
       user-select: none;
     }
 
+    html.widget-mode,
+    body.widget-mode,
+    body.widget-mode .stage {
+      background: transparent !important;
+    }
+
+    body.widget-mode .room-architecture,
+    body.widget-mode .ambient-glow {
+      display: none !important;
+    }
+
+    body.widget-mode .player-card {
+      box-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.45);
+    }
+
+    body.widget-mode .coverflow-overlay {
+      border-radius: 26px;
+      background: radial-gradient(circle at 50% 60%, rgba(16, 15, 14, 0.86) 0%, rgba(10, 9, 8, 0.94) 100%);
+    }
+
+    /* Subtle hover-only widget window controls (Pin + Hide to Tray) */
+    .widget-controls {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      z-index: 12;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    body.widget-mode .widget-controls {
+      display: flex;
+    }
+
+    body.widget-mode .player-card:hover .widget-controls {
+      opacity: 1;
+    }
+
+    .widget-ctrl-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid rgba(128, 128, 128, 0.25);
+      background: rgba(0, 0, 0, 0.18);
+      color: inherit;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .widget-ctrl-btn:hover {
+      background: rgba(0, 0, 0, 0.34);
+      transform: scale(1.06);
+    }
+
+    .widget-ctrl-btn.pinned {
+      background: rgba(255, 255, 255, 0.28);
+      border-color: currentColor;
+    }
+
     /* ── Spatial Studio Backdrop ── */
     .stage {
       position: relative;
@@ -1308,6 +1374,15 @@
     <!-- Main Vinyl Player + Floating Dock -->
     <div class="player-wrapper" id="playerWrapper">
       <section class="player-card" id="playerCard" data-theme="cream" data-mode="vinyl" aria-label="Reproductor de vinilo">
+        <div class="widget-controls" id="widgetControls">
+          <button class="widget-ctrl-btn" id="widgetPinBtn" title="Siempre encima" aria-label="Fijar encima">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 17v5"></path>
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
+            </svg>
+          </button>
+          <button class="widget-ctrl-btn" id="widgetHideBtn" title="Ocultar a la bandeja" aria-label="Ocultar">&times;</button>
+        </div>
         <div class="turntable-stage">
           <div class="cover-vinyl-group">
             <!-- Spinning Vinyl -->
@@ -1740,6 +1815,56 @@
     const spotifyRedirectHint = document.getElementById('spotifyRedirectHint');
     const spotifyConnectBtn = document.getElementById('spotifyConnectBtn');
     const spotifyLogoutBtn = document.getElementById('spotifyLogoutBtn');
+    const widgetPinBtn = document.getElementById('widgetPinBtn');
+    const widgetHideBtn = document.getElementById('widgetHideBtn');
+
+    // ── Desktop Widget (Tauri v2) Bridge ──
+    const isWidgetMode =
+      new URLSearchParams(location.search).get('widget') === '1' ||
+      Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
+
+    if (isWidgetMode) {
+      document.documentElement.classList.add('widget-mode');
+      document.body.classList.add('widget-mode');
+    }
+
+    function tauriInvoke(cmd, args = {}) {
+      const invoker =
+        window.__TAURI__?.core?.invoke ||
+        window.__TAURI_INTERNALS__?.invoke;
+      if (!invoker) return Promise.resolve(null);
+      return invoker(cmd, args).catch(() => null);
+    }
+
+    function syncWidgetBounds() {
+      if (!isWidgetMode) return;
+      if (coverflowOpen) {
+        tauriInvoke('resize_widget', { width: 960, height: 520 });
+      } else if (themesOpen) {
+        tauriInvoke('resize_widget', { width: 900, height: 470 });
+      } else if (spotifyPopover.classList.contains('open')) {
+        tauriInvoke('resize_widget', { width: 660, height: 500 });
+      } else {
+        tauriInvoke('resize_widget', { width: 660, height: 445 });
+      }
+    }
+
+    if (isWidgetMode) {
+      playerCard.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('button, input, .tonearm-pivot, .vol-knob, .widget-controls')) return;
+        tauriInvoke('start_drag');
+      });
+
+      widgetPinBtn.addEventListener('click', async () => {
+        const pinned = await tauriInvoke('toggle_always_on_top');
+        widgetPinBtn.classList.toggle('pinned', Boolean(pinned));
+      });
+
+      widgetHideBtn.addEventListener('click', () => {
+        tauriInvoke('hide_widget');
+      });
+    }
 
     // ── Backend Integration State ──
     const API_BASE = location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8888';
@@ -2142,6 +2267,7 @@
       themesOpen = typeof force === 'boolean' ? force : !themesOpen;
       themeDrawer.classList.toggle('open', themesOpen);
       playerWrapper.classList.toggle('themes-open', themesOpen);
+      syncWidgetBounds();
     }
 
     openThemesBtn.addEventListener('click', () => toggleThemesDrawer());
@@ -2308,6 +2434,7 @@
       applyCoverFlowFrame();
       playerWrapper.classList.add('coverflow-open');
       coverflowOverlay.classList.add('open');
+      syncWidgetBounds();
     }
 
     function closeCoverFlow() {
@@ -2318,6 +2445,7 @@
       }
       playerWrapper.classList.remove('coverflow-open');
       coverflowOverlay.classList.remove('open');
+      syncWidgetBounds();
     }
 
     function selectTrackFromCoverFlow(index) {
@@ -2528,9 +2656,13 @@
     spotifyDockBtn.addEventListener('click', () => {
       const opening = !spotifyPopover.classList.contains('open');
       spotifyPopover.classList.toggle('open', opening);
+      syncWidgetBounds();
       if (opening) checkBackendStatus();
     });
-    closeSpotifyBtn.addEventListener('click', () => spotifyPopover.classList.remove('open'));
+    closeSpotifyBtn.addEventListener('click', () => {
+      spotifyPopover.classList.remove('open');
+      syncWidgetBounds();
+    });
 
     spotifyConnectBtn.addEventListener('click', async () => {
       const entered = spotifyClientIdInput.value.trim();
@@ -2541,7 +2673,21 @@
           return;
         }
       }
-      window.location.href = `${API_BASE}/api/auth/login`;
+      const loginUrl = `${API_BASE || 'http://127.0.0.1:8888'}/api/auth/login`;
+      if (isWidgetMode) {
+        await tauriInvoke('open_external_url', { url: loginUrl });
+        spotifyStatusText.textContent = 'Autoriza en tu navegador; el widget se sincronizará automáticamente…';
+        const authPoll = setInterval(async () => {
+          const st = await apiRequest('/api/auth/status').catch(() => null);
+          if (st?.authenticated) {
+            clearInterval(authPoll);
+            checkBackendStatus();
+          }
+        }, 2000);
+        setTimeout(() => clearInterval(authPoll), 120000);
+      } else {
+        window.location.href = loginUrl;
+      }
     });
 
     spotifyLogoutBtn.addEventListener('click', async () => {
