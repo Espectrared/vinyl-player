@@ -268,6 +268,7 @@ impl SpotifyClient {
             volume_percent,
             device_name,
             track,
+            error: None,
         }))
     }
 

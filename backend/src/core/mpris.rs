@@ -89,6 +89,7 @@ pub async fn get_state() -> Option<PlayerState> {
                 uri: None,
             })
         },
+        error: None,
     })
 }
 

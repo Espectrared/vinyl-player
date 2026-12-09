@@ -156,8 +156,46 @@ async fn player_state(State(state): State<AppState>) -> impl IntoResponse {
     if sp.is_authenticated() {
         match sp.get_playback_state().await {
             Ok(Some(ps)) => return (StatusCode::OK, Json(json!(ps))),
-            Ok(None) => {}
-            Err(_) => {}
+            Ok(None) => {
+                drop(sp);
+                if let Some(local) = mpris::get_state().await {
+                    return (StatusCode::OK, Json(json!(local)));
+                }
+                return (
+                    StatusCode::OK,
+                    Json(json!(PlayerState {
+                        source: "spotify_idle".to_string(),
+                        is_playing: false,
+                        progress_ms: 0,
+                        volume_percent: None,
+                        device_name: None,
+                        track: None,
+                        error: Some(
+                            "Conectado a Spotify, pero no hay reproducción activa. Dale Play a una canción en tu Spotify."
+                                .to_string(),
+                        ),
+                    })),
+                );
+            }
+            Err(e) => {
+                eprintln!("[Spotify API error] {e}");
+                drop(sp);
+                if let Some(local) = mpris::get_state().await {
+                    return (StatusCode::OK, Json(json!(local)));
+                }
+                return (
+                    StatusCode::OK,
+                    Json(json!(PlayerState {
+                        source: "spotify_error".to_string(),
+                        is_playing: false,
+                        progress_ms: 0,
+                        volume_percent: None,
+                        device_name: None,
+                        track: None,
+                        error: Some(e),
+                    })),
+                );
+            }
         }
     }
     drop(sp);
@@ -175,6 +213,7 @@ async fn player_state(State(state): State<AppState>) -> impl IntoResponse {
             volume_percent: None,
             device_name: None,
             track: None,
+            error: None,
         })),
     )
 }

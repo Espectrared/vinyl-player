@@ -1070,6 +1070,45 @@
       box-shadow: 0 0 8px rgba(30, 215, 96, 0.7);
     }
 
+    .spotify-dot.warn {
+      background: #ffb340;
+      box-shadow: 0 0 8px rgba(255, 179, 64, 0.7);
+    }
+
+    .spotify-uri-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+    }
+
+    .spotify-copy-btn {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .spotify-error-box {
+      display: none;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 159, 10, 0.16);
+      border: 1px solid rgba(255, 179, 64, 0.4);
+      color: #ffe2b3;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
     /* Spotify Connect Popover */
     .spotify-popover {
       position: fixed;
@@ -1505,11 +1544,15 @@
         <button class="theme-drawer-close" id="closeSpotifyBtn" aria-label="Cerrar">&times;</button>
       </div>
       <div class="spotify-meta-note" id="spotifyStatusText">Comprobando demonio local…</div>
+      <div class="spotify-error-box" id="spotifyErrorBox"></div>
       <input type="text" id="spotifyClientIdInput" placeholder="Pega tu Spotify Client ID aquí" autocomplete="off" />
-      <div class="spotify-meta-note" id="spotifyRedirectHint">Redirect URI: http://127.0.0.1:8888/callback</div>
+      <div class="spotify-uri-row">
+        <span class="spotify-meta-note" id="spotifyRedirectHint">http://127.0.0.1:8888/callback</span>
+        <button class="spotify-copy-btn" id="spotifyCopyUriBtn" type="button">Copiar URI</button>
+      </div>
       <div class="spotify-popover-actions">
         <button class="spotify-btn-primary" id="spotifyConnectBtn">Conectar Spotify</button>
-        <button class="spotify-btn-secondary" id="spotifyLogoutBtn" style="display:none;">Salir</button>
+        <button class="spotify-btn-secondary" id="spotifyLogoutBtn" style="display:none;">Cambiar cuenta / Salir</button>
       </div>
     </div>
 
@@ -1811,10 +1854,13 @@
     const spotifyPopover = document.getElementById('spotifyPopover');
     const closeSpotifyBtn = document.getElementById('closeSpotifyBtn');
     const spotifyStatusText = document.getElementById('spotifyStatusText');
+    const spotifyErrorBox = document.getElementById('spotifyErrorBox');
     const spotifyClientIdInput = document.getElementById('spotifyClientIdInput');
     const spotifyRedirectHint = document.getElementById('spotifyRedirectHint');
+    const spotifyCopyUriBtn = document.getElementById('spotifyCopyUriBtn');
     const spotifyConnectBtn = document.getElementById('spotifyConnectBtn');
     const spotifyLogoutBtn = document.getElementById('spotifyLogoutBtn');
+    let currentRedirectUri = 'http://127.0.0.1:8888/callback';
     const widgetPinBtn = document.getElementById('widgetPinBtn');
     const widgetHideBtn = document.getElementById('widgetHideBtn');
 
@@ -1869,7 +1915,10 @@
     // ── Backend Integration State ──
     const API_BASE = location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8888';
     let backendOnline = false;
-    let spotifyLiveSource = 'none'; // 'spotify_api' | 'mpris' | 'none'
+    let spotifyLiveSource = 'none'; // 'spotify_api' | 'spotify_idle' | 'spotify_error' | 'mpris' | 'none'
+    function isLiveSource() {
+      return spotifyLiveSource === 'spotify_api' || spotifyLiveSource === 'mpris';
+    }
     let liveDurationSec = 198;
     let lastLiveTrackId = null;
     let coverflowItems = TRACKS.map((t) => ({
@@ -1907,7 +1956,7 @@
     }
 
     function updateTonearmAndTime(force = false) {
-      const dur = spotifyLiveSource !== 'none' ? liveDurationSec : TRACKS[currentIndex].duration;
+      const dur = isLiveSource() ? liveDurationSec : TRACKS[currentIndex].duration;
       const currentSec = progress * dur;
       const timeStr = `${formatTime(currentSec)} / ${formatTime(dur)}`;
       if (force || timeStr !== lastDisplayedTime) {
@@ -2057,7 +2106,7 @@
         progress = 0;
         needleDeg = 0;
         setPlaying(false);
-        if (spotifyLiveSource !== 'none') {
+        if (isLiveSource()) {
           apiRequest('/api/player/seek', 'POST', { position_ms: 0 }).catch(() => {});
           apiRequest('/api/player/pause', 'POST').catch(() => {});
         }
@@ -2066,7 +2115,7 @@
         if (needleDeg < ARM_MIN_DEG) needleDeg = ARM_MIN_DEG;
         progress = (needleDeg - ARM_MIN_DEG) / (ARM_MAX_DEG - ARM_MIN_DEG);
         setPlaying(true);
-        if (spotifyLiveSource !== 'none') {
+        if (isLiveSource()) {
           const targetMs = Math.round(progress * liveDurationSec * 1000);
           apiRequest('/api/player/seek', 'POST', { position_ms: targetMs })
             .then(() => apiRequest('/api/player/play', 'POST'))
@@ -2079,7 +2128,7 @@
 
     // ── Vintage Rotary Volume Knob ──
     function syncVolumeToBackend() {
-      if (spotifyLiveSource === 'none') return;
+      if (!isLiveSource()) return;
       clearTimeout(volumeDebounceTimer);
       volumeDebounceTimer = setTimeout(() => {
         apiRequest('/api/player/volume', 'POST', { volume_percent: Math.round(volume * 100) }).catch(() => {});
@@ -2152,13 +2201,13 @@
     playBtn.addEventListener('click', () => {
       const next = !isPlaying;
       setPlaying(next);
-      if (spotifyLiveSource !== 'none') {
+      if (isLiveSource()) {
         apiRequest(next ? '/api/player/play' : '/api/player/pause', 'POST').catch(() => {});
       }
     });
 
     prevBtn.addEventListener('click', () => {
-      if (spotifyLiveSource !== 'none') {
+      if (isLiveSource()) {
         apiRequest('/api/player/previous', 'POST').then(() => setTimeout(pollSpotifyState, 350)).catch(() => {});
         return;
       }
@@ -2167,7 +2216,7 @@
     });
 
     nextBtn.addEventListener('click', () => {
-      if (spotifyLiveSource !== 'none') {
+      if (isLiveSource()) {
         apiRequest('/api/player/next', 'POST').then(() => setTimeout(pollSpotifyState, 350)).catch(() => {});
         return;
       }
@@ -2559,10 +2608,10 @@
       lastTickTime = now;
 
       if (isPlaying && !isDraggingNeedle) {
-        const dur = spotifyLiveSource !== 'none' ? liveDurationSec : TRACKS[currentIndex].duration;
+        const dur = isLiveSource() ? liveDurationSec : TRACKS[currentIndex].duration;
         progress += dt / dur;
         if (progress >= 1) {
-          if (spotifyLiveSource !== 'none') {
+          if (isLiveSource()) {
             progress = 1;
             updateTonearmAndTime();
           } else {
@@ -2594,15 +2643,48 @@
       } catch (_) {}
     }
 
+    function formatSpotifyDiagnostic(rawErr) {
+      if (!rawErr) return '';
+      if (rawErr.includes('403')) {
+        return 'Spotify bloqueó la lectura (403). En apps en modo Personal/Desarrollo, el dueño del Client ID debe agregar tu correo de Spotify en "User Management" en developer.spotify.com — o crea tu propia app allí añadiendo la Redirect URI de abajo.';
+      }
+      if (rawErr.includes('401')) {
+        return 'Sesión de Spotify expirada (401). Pulsa "Cambiar cuenta / Salir" y vuelve a iniciar sesión.';
+      }
+      return rawErr;
+    }
+
+    function showSpotifyError(msg) {
+      if (!msg) {
+        spotifyErrorBox.style.display = 'none';
+        spotifyErrorBox.textContent = '';
+        return;
+      }
+      spotifyErrorBox.style.display = 'block';
+      spotifyErrorBox.textContent = formatSpotifyDiagnostic(msg);
+    }
+
     async function pollSpotifyState() {
       if (!backendOnline) return;
       try {
         const st = await apiRequest('/api/player/state');
         spotifyLiveSource = st.source || 'none';
-        const active = spotifyLiveSource !== 'none';
-        spotifyDot.classList.toggle('connected', active);
+        const isLivePlayback = spotifyLiveSource === 'spotify_api' || spotifyLiveSource === 'mpris';
+        const hasWarn = spotifyLiveSource === 'spotify_error' || spotifyLiveSource === 'spotify_idle';
 
-        if (active && st.track) {
+        spotifyDot.classList.toggle('connected', isLivePlayback);
+        spotifyDot.classList.toggle('warn', !isLivePlayback && hasWarn);
+
+        if (st.error) {
+          showSpotifyError(st.error);
+        } else {
+          showSpotifyError('');
+        }
+
+        if (isLivePlayback && st.track) {
+          if (st.device_name) {
+            spotifyStatusText.textContent = `✓ Conectado · ${st.device_name}`;
+          }
           renderLiveSpotifyTrack(st.track);
           if (!isDraggingNeedle) {
             progress = Math.max(0, Math.min(1, (st.progress_ms || 0) / Math.max(1, st.track.duration_ms || 180000)));
@@ -2620,38 +2702,55 @@
       try {
         const st = await apiRequest('/api/auth/status');
         backendOnline = true;
-        spotifyRedirectHint.textContent = `Redirect URI: ${st.redirect_uri}`;
+        currentRedirectUri = st.redirect_uri || 'http://127.0.0.1:8888/callback';
+        spotifyRedirectHint.textContent = currentRedirectUri;
         spotifyLogoutBtn.style.display = st.authenticated ? 'inline-block' : 'none';
 
         if (st.authenticated) {
           spotifyDot.classList.add('connected');
           spotifyDockLabel.textContent = 'Spotify';
-          spotifyStatusText.textContent = 'Conectado a Spotify Web API (OAuth PKCE).';
+          spotifyStatusText.textContent = '✓ Sesión Spotify activa. Reproduce una canción en Spotify para sincronizar.';
           spotifyClientIdInput.style.display = 'none';
-          spotifyConnectBtn.textContent = 'Reconectar';
+          spotifyConnectBtn.style.display = 'none';
           await loadSpotifyLibrary();
           await pollSpotifyState();
         } else if (st.mpris_available) {
           spotifyDot.classList.add('connected');
           spotifyDockLabel.textContent = 'Spotify Local';
-          spotifyStatusText.textContent = 'Spotify Desktop local detectado (MPRIS). Opcional: añade tu Client ID para CoverFlow con tus álbumes de Spotify.';
+          spotifyStatusText.textContent = '✓ Spotify Desktop local detectado (MPRIS). Opcional: añade tu Client ID para CoverFlow con tus álbumes.';
           spotifyClientIdInput.style.display = 'block';
+          spotifyConnectBtn.style.display = 'inline-block';
           spotifyConnectBtn.textContent = st.configured ? 'Conectar Web API' : 'Guardar y Conectar';
           await pollSpotifyState();
         } else {
-          spotifyDot.classList.remove('connected');
+          spotifyDot.classList.remove('connected', 'warn');
+          showSpotifyError('');
           spotifyStatusText.textContent = st.configured
-            ? `Client ID listo (${st.client_id_hint}). Inicia sesión para enlazar Spotify.`
-            : 'Introduce el Client ID de tu app en developer.spotify.com (o abre Spotify Desktop en Linux).';
+            ? `Client ID guardado (${st.client_id_hint}). Inicia sesión para enlazar Spotify.`
+            : '1) Añade esta Redirect URI en tu app de developer.spotify.com. 2) Pega tu Client ID y conecta:';
           spotifyClientIdInput.style.display = 'block';
+          spotifyConnectBtn.style.display = 'inline-block';
           spotifyConnectBtn.textContent = st.configured ? 'Iniciar sesión Spotify' : 'Guardar y Conectar';
         }
       } catch (_) {
         backendOnline = false;
-        spotifyDot.classList.remove('connected');
+        spotifyDot.classList.remove('connected', 'warn');
         spotifyStatusText.textContent = 'Demonio Rust apagado (modo maqueta local). Ejecuta el backend para enlazar Spotify.';
       }
     }
+
+    // Clean OAuth query params from address bar after callback redirect
+    if (location.search.includes('spotify=')) {
+      const cleanUrl = location.pathname + (isWidgetMode ? '?widget=1' : '');
+      history.replaceState(null, '', cleanUrl);
+    }
+
+    spotifyCopyUriBtn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(currentRedirectUri).then(() => {
+        spotifyCopyUriBtn.textContent = '¡Copiado!';
+        setTimeout(() => { spotifyCopyUriBtn.textContent = 'Copiar URI'; }, 1500);
+      }).catch(() => {});
+    });
 
     spotifyDockBtn.addEventListener('click', () => {
       const opening = !spotifyPopover.classList.contains('open');

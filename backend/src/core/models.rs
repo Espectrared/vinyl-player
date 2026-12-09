@@ -13,12 +13,13 @@ pub struct TrackInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlayerState {
-    pub source: String, // "spotify_api" | "mpris" | "none"
+    pub source: String, // "spotify_api" | "spotify_idle" | "spotify_error" | "mpris" | "none"
     pub is_playing: bool,
     pub progress_ms: u64,
     pub volume_percent: Option<u8>,
     pub device_name: Option<String>,
     pub track: Option<TrackInfo>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
