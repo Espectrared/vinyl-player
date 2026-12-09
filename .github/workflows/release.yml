@@ -120,10 +120,22 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Write release notes
+        run: |
+          cat <<'EOF' > release-notes.md
+          Prebuilt standalone binaries for **Windows (`.exe`)** and **Linux (`x86_64`)**:
+
+          - `vinyl-player-widget-windows-x86_64.exe` — Transparent desktop widget + embedded Spotify backend for Windows 10/11 (WebView2).
+          - `vinyl-player-widget-linux-x86_64` — Transparent desktop widget + embedded Spotify backend for Linux (requires `webkit2gtk-4.1`).
+          - `vinyl-player-backend-*` — Ultra-low-RAM (~4 MB) standalone Spotify web daemon.
+
+          Verify downloads using `SHA256SUMS.txt`.
+          EOF
+
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG_NAME: ${{ inputs.tag || github.ref_name }}
+          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           if gh release view "$TAG_NAME" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" release-assets/* --clobber --repo "${{ github.repository }}"
@@ -131,10 +143,5 @@ jobs:
             gh release create "$TAG_NAME" release-assets/* \
               --repo "${{ github.repository }}" \
               --title "Vinyl Player $TAG_NAME" \
-              --notes "Prebuilt standalone binaries for **Windows (`.exe`)** and **Linux (`x86_64`)**:
-- \`vinyl-player-widget-windows-x86_64.exe\` — Transparent desktop widget + embedded Spotify backend for Windows 10/11 (WebView2).
-- \`vinyl-player-widget-linux-x86_64\` — Transparent desktop widget + embedded Spotify backend for Linux (requires \`webkit2gtk-4.1\`).
-- \`vinyl-player-backend-*\` — Ultra-low-RAM (~4 MB) standalone Spotify web daemon.
-
-See \`SHA256SUMS.txt\` for verification."
+              --notes-file release-notes.md
           fi
