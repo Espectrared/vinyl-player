@@ -11,7 +11,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 use crate::core::{
-    config::AppConfig,
+    config::{AppConfig, UserPrefs},
     local,
     models::{AuthStatus, ConfigRequest, PlayRequest, PlayerState, SeekRequest, VolumeRequest},
     spotify::SpotifyClient,
@@ -40,6 +40,7 @@ pub fn build_router(config: AppConfig) -> Router {
     Router::new()
         .route("/", get(serve_index))
         .route("/api/health", get(health))
+        .route("/api/prefs", get(get_prefs).post(save_prefs))
         .route("/api/auth/status", get(auth_status))
         .route("/api/auth/config", post(save_config))
         .route("/api/auth/login", get(auth_login))
@@ -85,6 +86,22 @@ async fn serve_index() -> impl IntoResponse {
 
 async fn health() -> impl IntoResponse {
     Json(json!({ "ok": true, "service": "vinyl-player-daemon" }))
+}
+
+async fn get_prefs(State(state): State<AppState>) -> impl IntoResponse {
+    let sp = state.spotify.lock().await;
+    Json(sp.config.load_prefs())
+}
+
+async fn save_prefs(
+    State(state): State<AppState>,
+    Json(prefs): Json<UserPrefs>,
+) -> impl IntoResponse {
+    let sp = state.spotify.lock().await;
+    match sp.config.save_prefs(&prefs) {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
 }
 
 async fn auth_status(State(state): State<AppState>) -> impl IntoResponse {

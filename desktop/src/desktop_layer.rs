@@ -74,7 +74,13 @@ mod platform {
     }
 
     fn monitor_work_size(win: &WebviewWindow) -> (i32, i32) {
-        if let Ok(Some(mon)) = win.current_monitor() {
+        let mon = win
+            .current_monitor()
+            .ok()
+            .flatten()
+            .or_else(|| win.primary_monitor().ok().flatten())
+            .or_else(|| win.available_monitors().ok().and_then(|m| m.into_iter().next()));
+        if let Some(mon) = mon {
             let scale = mon.scale_factor();
             return (
                 (mon.size().width as f64 / scale).round() as i32,
@@ -119,6 +125,12 @@ mod platform {
             set_margin(ptr, EDGE_TOP, cy);
             set_margin(ptr, EDGE_RIGHT, 0);
             set_margin(ptr, EDGE_BOTTOM, 0);
+
+            if let Ok(force_commit) =
+                library.get::<unsafe extern "C" fn(*mut c_void)>(b"gtk_layer_try_force_commit\0")
+            {
+                force_commit(ptr);
+            }
         }
     }
 

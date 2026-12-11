@@ -1899,6 +1899,7 @@
       let layerShellDragging = false;
       let layerDragOriginX = 0;
       let layerDragOriginY = 0;
+      let nudgeInFlight = false;
       let isLayerShell = false;
 
       tauriInvoke('is_layer_shell').then((res) => {
@@ -1920,17 +1921,21 @@
       });
 
       playerCard.addEventListener('pointermove', (e) => {
-        if (!layerShellDragging) return;
+        if (!layerShellDragging || nudgeInFlight) return;
         const dx = Math.round(e.clientX - layerDragOriginX);
         const dy = Math.round(e.clientY - layerDragOriginY);
         if (dx !== 0 || dy !== 0) {
-          tauriInvoke('nudge_widget', { dx, dy });
+          nudgeInFlight = true;
+          tauriInvoke('nudge_widget', { dx, dy }).finally(() => {
+            nudgeInFlight = false;
+          });
         }
       });
 
       const endLayerDrag = () => {
         if (!layerShellDragging) return;
         layerShellDragging = false;
+        nudgeInFlight = false;
         playerCard.style.cursor = '';
         tauriInvoke('save_widget_position');
       };
@@ -2226,10 +2231,15 @@
     });
 
     // ── Mode Toggle (Vinilo vs Solo Disco) ──
-    modeToggleBtn.addEventListener('click', () => {
-      displayMode = displayMode === 'vinyl' ? 'disc' : 'vinyl';
+    function applyDisplayMode(mode, persist = true) {
+      displayMode = mode === 'disc' ? 'disc' : 'vinyl';
       playerCard.dataset.mode = displayMode;
       modeToggleBtn.textContent = displayMode === 'vinyl' ? 'Modo: Vinilo' : 'Modo: Solo disco';
+      if (persist) saveUserPrefs();
+    }
+
+    modeToggleBtn.addEventListener('click', () => {
+      applyDisplayMode(displayMode === 'vinyl' ? 'disc' : 'vinyl', true);
     });
 
     // ── Player Controls ──
@@ -2308,13 +2318,47 @@
       setAmbientGlowColor(c4);
     }
 
-    function commitTheme(themeId) {
-      activeTheme = themeId;
-      applyThemePreview(themeId);
-      swatchDots.forEach((d) => d.classList.toggle('active', d.dataset.swatch === themeId));
+    function saveUserPrefs() {
+      try {
+        localStorage.setItem('vinyl_player_theme', activeTheme);
+        localStorage.setItem('vinyl_player_mode', displayMode);
+      } catch (_) {}
+      apiRequest('/api/prefs', 'POST', { theme: activeTheme, mode: displayMode }).catch(() => {});
+    }
+
+    function commitTheme(themeId, persist = true) {
+      const valid = THEMES.some((t) => t.id === themeId);
+      const chosen = valid ? themeId : 'cream';
+      activeTheme = chosen;
+      applyThemePreview(chosen);
+      swatchDots.forEach((d) => d.classList.toggle('active', d.dataset.swatch === chosen));
       themeList.querySelectorAll('.theme-option').forEach((opt) => {
-        opt.classList.toggle('active', opt.dataset.themeId === themeId);
+        opt.classList.toggle('active', opt.dataset.themeId === chosen);
       });
+      if (persist) saveUserPrefs();
+    }
+
+    function loadLocalPrefs() {
+      try {
+        const savedTheme = localStorage.getItem('vinyl_player_theme');
+        const savedMode = localStorage.getItem('vinyl_player_mode');
+        if (savedTheme) commitTheme(savedTheme, false);
+        if (savedMode) applyDisplayMode(savedMode, false);
+      } catch (_) {}
+    }
+
+    async function syncPrefsFromBackend() {
+      try {
+        const prefs = await apiRequest('/api/prefs');
+        if (prefs && typeof prefs.theme === 'string') {
+          commitTheme(prefs.theme, false);
+          try { localStorage.setItem('vinyl_player_theme', prefs.theme); } catch (_) {}
+        }
+        if (prefs && typeof prefs.mode === 'string') {
+          applyDisplayMode(prefs.mode, false);
+          try { localStorage.setItem('vinyl_player_mode', prefs.mode); } catch (_) {}
+        }
+      } catch (_) {}
     }
 
     function buildThemeDrawer() {
@@ -2840,8 +2884,10 @@
     renderTrack(currentIndex, true);
     updateVolumeUI(false);
     buildThemeDrawer();
+    loadLocalPrefs();
     buildCoverFlow();
     requestAnimationFrame(updatePlaybackLoop);
+    syncPrefsFromBackend();
     checkBackendStatus();
     setInterval(pollSpotifyState, 1800);
   </script>

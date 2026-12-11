@@ -8,6 +8,21 @@ pub struct StoredConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserPrefs {
+    pub theme: String,
+    pub mode: String,
+}
+
+impl Default for UserPrefs {
+    fn default() -> Self {
+        Self {
+            theme: "cream".to_string(),
+            mode: "vinyl".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredTokens {
     pub access_token: String,
     pub refresh_token: Option<String>,
@@ -56,6 +71,21 @@ impl AppConfig {
 
     pub fn config_path(&self) -> PathBuf {
         self.config_dir.join("config.json")
+    }
+
+    pub fn prefs_path(&self) -> PathBuf {
+        self.config_dir.join("prefs.json")
+    }
+
+    pub fn load_prefs(&self) -> UserPrefs {
+        fs::read_to_string(self.prefs_path())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_prefs(&self, prefs: &UserPrefs) -> Result<(), String> {
+        write_private_json(&self.prefs_path(), prefs)
     }
 
     pub fn save_client_id(&mut self, client_id: String) -> Result<(), String> {
