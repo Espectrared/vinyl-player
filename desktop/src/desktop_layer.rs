@@ -253,7 +253,10 @@ mod platform {
         }
         let nx = POS_X.load(Ordering::Relaxed) + dx;
         let ny = POS_Y.load(Ordering::Relaxed) + dy;
-        apply_xy_margins(win, nx, ny);
+        let win_clone = win.clone();
+        let _ = win.run_on_main_thread(move || {
+            apply_xy_margins(&win_clone, nx, ny);
+        });
     }
 
     pub fn persist_current_position(_win: &WebviewWindow) {

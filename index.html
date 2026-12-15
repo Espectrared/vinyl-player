@@ -1953,7 +1953,13 @@
     }
 
     // ── Backend Integration State ──
-    const API_BASE = location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8888';
+    const isTauriOrigin =
+      Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__) ||
+      location.protocol === 'tauri:' ||
+      location.hostname === 'tauri.localhost';
+    const API_BASE = isTauriOrigin
+      ? 'http://127.0.0.1:8888'
+      : (location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8888');
     let backendOnline = false;
     let spotifyLiveSource = 'none'; // 'spotify_api' | 'spotify_idle' | 'spotify_error' | 'mpris' | 'smtc' | 'none'
     function isLiveSource() {

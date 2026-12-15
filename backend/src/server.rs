@@ -1,8 +1,10 @@
 use axum::{
     Json, Router,
-    extract::{Query, State},
-    http::{HeaderValue, StatusCode, header},
-    response::{Html, IntoResponse, Redirect},
+    body::Body,
+    extract::{Query, Request, State},
+    http::{HeaderValue, Method, StatusCode, header},
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
 use serde::Deserialize;
@@ -55,7 +57,30 @@ pub fn build_router(config: AppConfig) -> Router {
         .route("/api/player/volume", post(player_volume))
         .route("/api/player/devices", get(player_devices))
         .route("/api/library/albums", get(library_albums))
+        .layer(middleware::from_fn(cors_middleware))
         .with_state(state)
+}
+
+async fn cors_middleware(req: Request<Body>, next: Next) -> Response {
+    let mut res = if req.method() == Method::OPTIONS {
+        Response::builder()
+            .status(StatusCode::NO_CONTENT)
+            .body(Body::empty())
+            .unwrap_or_else(|_| StatusCode::NO_CONTENT.into_response())
+    } else {
+        next.run(req).await
+    };
+    let headers = res.headers_mut();
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST, OPTIONS"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("Content-Type"),
+    );
+    res
 }
 
 pub async fn run_server(config: AppConfig) -> Result<(), String> {
