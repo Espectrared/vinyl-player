@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Vinyl Player Widget",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "com.espectrared.vinyl-player",
   "build": {
     "frontendDist": "dist"
@@ -26,7 +26,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http://127.0.0.1:8888; connect-src 'self' http://127.0.0.1:8888 http://localhost:8888;"
     }
   },
   "bundle": {

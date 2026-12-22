@@ -10,7 +10,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::core::{
     config::{AppConfig, UserPrefs},
@@ -22,6 +22,7 @@ use crate::core::{
 const EMBEDDED_INDEX_HTML: &str = include_str!("../../index.html");
 
 struct SharedState {
+    config: RwLock<AppConfig>,
     spotify: Mutex<SpotifyClient>,
 }
 
@@ -36,6 +37,7 @@ struct CallbackQuery {
 
 pub fn build_router(config: AppConfig) -> Router {
     let state: AppState = Arc::new(SharedState {
+        config: RwLock::new(config.clone()),
         spotify: Mutex::new(SpotifyClient::new(config)),
     });
 
@@ -61,7 +63,24 @@ pub fn build_router(config: AppConfig) -> Router {
         .with_state(state)
 }
 
+fn is_allowed_origin(origin: &str) -> bool {
+    origin == "tauri://localhost"
+        || origin == "http://tauri.localhost"
+        || origin == "https://tauri.localhost"
+        || origin.starts_with("http://127.0.0.1:")
+        || origin == "http://127.0.0.1"
+        || origin.starts_with("http://localhost:")
+        || origin == "http://localhost"
+}
+
 async fn cors_middleware(req: Request<Body>, next: Next) -> Response {
+    let origin = req
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .filter(|o| is_allowed_origin(o))
+        .and_then(|o| HeaderValue::from_str(o).ok());
+
     let mut res = if req.method() == Method::OPTIONS {
         Response::builder()
             .status(StatusCode::NO_CONTENT)
@@ -71,7 +90,10 @@ async fn cors_middleware(req: Request<Body>, next: Next) -> Response {
         next.run(req).await
     };
     let headers = res.headers_mut();
-    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    if let Some(allowed) = origin {
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, allowed);
+        headers.insert(header::VARY, HeaderValue::from_static("Origin"));
+    }
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,
         HeaderValue::from_static("GET, POST, OPTIONS"),
@@ -114,16 +136,16 @@ async fn health() -> impl IntoResponse {
 }
 
 async fn get_prefs(State(state): State<AppState>) -> impl IntoResponse {
-    let sp = state.spotify.lock().await;
-    Json(sp.config.load_prefs())
+    let cfg = state.config.read().await;
+    Json(cfg.load_prefs())
 }
 
 async fn save_prefs(
     State(state): State<AppState>,
     Json(prefs): Json<UserPrefs>,
 ) -> impl IntoResponse {
-    let sp = state.spotify.lock().await;
-    match sp.config.save_prefs(&prefs) {
+    let cfg = state.config.read().await;
+    match cfg.save_prefs(&prefs) {
         Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
     }
@@ -400,5 +422,57 @@ async fn library_albums(State(state): State<AppState>) -> impl IntoResponse {
     match sp.get_library_albums().await {
         Ok(items) => (StatusCode::OK, Json(json!({ "items": items }))),
         Err(e) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": e }))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::mpris::parse_mpris_metadata;
+
+    #[test]
+    fn cors_allows_local_and_tauri_origins_only() {
+        assert!(is_allowed_origin("http://127.0.0.1:8888"));
+        assert!(is_allowed_origin("http://localhost:5173"));
+        assert!(is_allowed_origin("tauri://localhost"));
+        assert!(is_allowed_origin("http://tauri.localhost"));
+        assert!(is_allowed_origin("https://tauri.localhost"));
+        assert!(!is_allowed_origin("https://evil.example.com"));
+        assert!(!is_allowed_origin("http://127.0.0.1.evil.com"));
+        assert!(!is_allowed_origin("*"));
+    }
+
+    #[test]
+    fn mpris_metadata_parses_combined_format() {
+        let raw = "Playing||/org/mpris/track/1||Track Title||Artist Name||Album Name||https://i.scdn.co/img.jpg||240000000||60000000||0.75";
+        let state = parse_mpris_metadata(raw, "Spotify Desktop (Local)".to_string()).unwrap();
+        assert!(state.is_playing);
+        assert_eq!(state.progress_ms, 60_000);
+        assert_eq!(state.volume_percent, Some(75));
+        let track = state.track.unwrap();
+        assert_eq!(track.title, "Track Title");
+        assert_eq!(track.artist, "Artist Name");
+        assert_eq!(track.duration_ms, 240_000);
+    }
+
+    #[test]
+    fn user_prefs_round_trip() {
+        let dir = std::env::temp_dir().join(format!("vinyl-player-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let cfg = AppConfig {
+            host: "127.0.0.1".to_string(),
+            port: 8888,
+            spotify_client_id: None,
+            config_dir: dir.clone(),
+        };
+        let prefs = UserPrefs {
+            theme: "midnight".to_string(),
+            mode: "disc".to_string(),
+        };
+        cfg.save_prefs(&prefs).unwrap();
+        let loaded = cfg.load_prefs();
+        assert_eq!(loaded.theme, "midnight");
+        assert_eq!(loaded.mode, "disc");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

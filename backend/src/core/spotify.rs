@@ -4,7 +4,7 @@ use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::config::{AppConfig, StoredTokens};
 use super::models::{AlbumItem, DeviceInfo, PlayerState, TrackInfo};
@@ -39,7 +39,9 @@ impl SpotifyClient {
     pub fn new(config: AppConfig) -> Self {
         let tokens = config.load_tokens();
         let http = Client::builder()
-            .user_agent("vinyl-player-daemon/0.1")
+            .user_agent(concat!("vinyl-player-daemon/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(10))
             .build()
             .expect("failed to build reqwest client");
         Self {

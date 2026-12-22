@@ -119,9 +119,25 @@ mod imp {
             let tl = session.GetTimelineProperties().ok();
             let (progress_ms, duration_ms) = match tl {
                 Some(t) => {
-                    let pos = t.Position().map(|ts| ts.Duration / 10_000).unwrap_or(0);
-                    let end = t.EndTime().map(|ts| ts.Duration / 10_000).unwrap_or(180_000);
-                    (pos.max(0) as u64, end.max(1_000) as u64)
+                    let pos = t.Position().map(|ts| ts.Duration / 10_000).unwrap_or(0).max(0) as u64;
+                    let end = t.EndTime().map(|ts| ts.Duration / 10_000).unwrap_or(180_000).max(1_000) as u64;
+                    let extrapolated = if is_playing {
+                        if let Ok(updated) = t.LastUpdatedTime() {
+                            // Windows FILETIME epoch (1601-01-01) to Unix epoch (1970-01-01) in 100ns ticks
+                            const FILETIME_TO_UNIX_TICKS: i64 = 116_444_736_000_000_000;
+                            let now_ticks = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| (d.as_nanos() / 100) as i64 + FILETIME_TO_UNIX_TICKS)
+                                .unwrap_or(updated.UniversalTime);
+                            let elapsed_ms = ((now_ticks - updated.UniversalTime) / 10_000).max(0) as u64;
+                            pos.saturating_add(elapsed_ms).min(end)
+                        } else {
+                            pos.min(end)
+                        }
+                    } else {
+                        pos.min(end)
+                    };
+                    (extrapolated, end)
                 }
                 None => (0, 180_000),
             };

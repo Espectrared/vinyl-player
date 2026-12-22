@@ -421,8 +421,8 @@
     /* Theme 6: Medianoche (Deep Indigo Glass) */
     .player-card[data-theme="midnight"] {
       background: linear-gradient(155deg, rgba(26, 40, 72, 0.88) 0%, rgba(12, 20, 38, 0.94) 100%);
-      backdrop-filter: blur(42px) saturate(145%);
-      -webkit-backdrop-filter: blur(42px) saturate(145%);
+      backdrop-filter: blur(18px) saturate(145%);
+      -webkit-backdrop-filter: blur(18px) saturate(145%);
       border: 1px solid rgba(145, 185, 255, 0.22);
       box-shadow:
         0 34px 76px -12px rgba(4, 8, 22, 0.7),
@@ -1780,6 +1780,10 @@
       { id: 'cream', name: 'Crema', tag: 'Papel mate', chip: '#f5f3ee' },
       { id: 'amber', name: 'Ámbar', tag: 'Satinado cálido', chip: 'linear-gradient(135deg, #f3a13b, #dc791f)' },
       { id: 'dark', name: 'Oscuro', tag: 'Obsidiana ahumada', chip: 'linear-gradient(135deg, #403a35, #24211e)' },
+      { id: 'terracotta', name: 'Terracota', tag: 'Arcilla mate', chip: 'linear-gradient(135deg, #cf7052, #9f462d)' },
+      { id: 'midnight', name: 'Medianoche', tag: 'Índigo cristal', chip: 'linear-gradient(135deg, #1a2848, #0c1426)' },
+      { id: 'sage', name: 'Salvia', tag: 'Botánico mate', chip: 'linear-gradient(135deg, #e1e9e1, #c6d4c7)' },
+      { id: 'aluminum', name: 'Aluminio', tag: 'Metal cepillado', chip: 'linear-gradient(135deg, #e2e5e9, #b9bfc7)' },
     ];
 
     const PALETTE_THEMES = [
@@ -1961,7 +1965,12 @@
       ? 'http://127.0.0.1:8888'
       : (location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8888');
     let backendOnline = false;
+    let spotifyAuthenticated = false;
+    let playbackRafId = null;
     let spotifyLiveSource = 'none'; // 'spotify_api' | 'spotify_idle' | 'spotify_error' | 'mpris' | 'smtc' | 'none'
+    function isSafeHttpUrl(url) {
+      return typeof url === 'string' && (url.startsWith('https://') || url.startsWith('http://'));
+    }
     function isLiveSource() {
       return spotifyLiveSource === 'spotify_api' || spotifyLiveSource === 'mpris' || spotifyLiveSource === 'smtc';
     }
@@ -2100,6 +2109,12 @@
       }
     }
 
+    function ensurePlaybackLoop() {
+      if (!isPlaying || document.hidden || playbackRafId !== null) return;
+      lastTickTime = performance.now();
+      playbackRafId = requestAnimationFrame(updatePlaybackLoop);
+    }
+
     function setPlaying(nextPlaying) {
       isPlaying = nextPlaying;
       vinylDisc.classList.toggle('playing', isPlaying);
@@ -2107,6 +2122,12 @@
       playLabel.textContent = isPlaying ? 'PAUSE' : 'PLAY';
       lastTickTime = performance.now();
       updateTonearmAndTime();
+      if (isPlaying) {
+        ensurePlaybackLoop();
+      } else if (playbackRafId !== null) {
+        cancelAnimationFrame(playbackRafId);
+        playbackRafId = null;
+      }
     }
 
     // ── Interactive Tonearm Scrubbing ──
@@ -2474,18 +2495,46 @@
       cfRafId = requestAnimationFrame(updateCoverFlowTransforms);
     }
 
+    function createCoverNode(item) {
+      if (item.coverUrl) {
+        const img = document.createElement('img');
+        img.src = item.coverUrl;
+        img.alt = item.title || '';
+        img.draggable = false;
+        img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;';
+        return img;
+      }
+      const tpl = document.createElement('template');
+      tpl.innerHTML = item.artHtml || '';
+      return tpl.content;
+    }
+
     function buildCoverFlow() {
       coverflowStage.innerHTML = '';
       cfCards = coverflowItems.map((item, i) => {
         const card = document.createElement('div');
         card.className = 'cf-card';
-        card.innerHTML = `
-          <div class="cf-card-face">${item.artHtml}<div class="cf-card-dim"></div></div>
-          <div class="cf-reflection" aria-hidden="true">
-            <div class="cf-reflection-inner">${item.artHtml}</div>
-            <div class="cf-reflection-fade"></div>
-          </div>
-        `;
+
+        const face = document.createElement('div');
+        face.className = 'cf-card-face';
+        face.appendChild(createCoverNode(item));
+        const dim = document.createElement('div');
+        dim.className = 'cf-card-dim';
+        face.appendChild(dim);
+
+        const reflection = document.createElement('div');
+        reflection.className = 'cf-reflection';
+        reflection.setAttribute('aria-hidden', 'true');
+        const reflectionInner = document.createElement('div');
+        reflectionInner.className = 'cf-reflection-inner';
+        reflectionInner.appendChild(createCoverNode(item));
+        const reflectionFade = document.createElement('div');
+        reflectionFade.className = 'cf-reflection-fade';
+        reflection.appendChild(reflectionInner);
+        reflection.appendChild(reflectionFade);
+
+        card.appendChild(face);
+        card.appendChild(reflection);
         card.addEventListener('click', () => {
           if (dragMoved) return;
           if (Math.round(cfTarget) === i) {
@@ -2496,7 +2545,7 @@
           }
         });
         coverflowStage.appendChild(card);
-        return { el: card, dim: card.querySelector('.cf-card-dim') };
+        return { el: card, dim };
       });
     }
 
@@ -2586,7 +2635,7 @@
       const item = coverflowItems[index];
       if (!item) return;
 
-      if (item.uri && spotifyLiveSource === 'spotify_api') {
+      if (item.uri && spotifyAuthenticated) {
         apiRequest('/api/player/play', 'POST', { context_uri: item.uri })
           .then(() => {
             setPlaying(true);
@@ -2665,6 +2714,14 @@
 
     window.addEventListener('keydown', (e) => {
       if (!coverflowOpen) {
+        if (e.key === 'Escape') {
+          if (themesOpen) toggleThemesDrawer(false);
+          if (spotifyPopover.classList.contains('open')) {
+            spotifyPopover.classList.remove('open');
+            syncWidgetBounds();
+          }
+          return;
+        }
         if (e.code === 'Space' && document.activeElement?.tagName !== 'INPUT') {
           e.preventDefault();
           playBtn.click();
@@ -2688,11 +2745,34 @@
     openCoverflowTextBtn.addEventListener('click', openCoverFlow);
     closeCoverflowBtn.addEventListener('click', closeCoverFlow);
 
+    document.addEventListener('pointerdown', (e) => {
+      if (themesOpen && !themeDrawer.contains(e.target) && !openThemesBtn.contains(e.target)) {
+        toggleThemesDrawer(false);
+      }
+      if (
+        spotifyPopover.classList.contains('open') &&
+        !spotifyPopover.contains(e.target) &&
+        !spotifyDockBtn.contains(e.target)
+      ) {
+        spotifyPopover.classList.remove('open');
+        syncWidgetBounds();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        ensurePlaybackLoop();
+        pollSpotifyState();
+      }
+    });
+
     function updatePlaybackLoop(now) {
+      playbackRafId = null;
+      if (!isPlaying || document.hidden) return;
       const dt = (now - lastTickTime) / 1000;
       lastTickTime = now;
 
-      if (isPlaying && !isDraggingNeedle) {
+      if (!isDraggingNeedle) {
         const dur = isLiveSource() ? liveDurationSec : TRACKS[currentIndex].duration;
         progress += dt / dur;
         if (progress >= 1) {
@@ -2708,7 +2788,9 @@
         }
       }
 
-      requestAnimationFrame(updatePlaybackLoop);
+      if (isPlaying && !document.hidden) {
+        playbackRafId = requestAnimationFrame(updatePlaybackLoop);
+      }
     }
 
     // ── Spotify Backend Sync & Auth Popover ──
@@ -2721,7 +2803,7 @@
             title: item.title,
             artist: item.artist,
             uri: item.uri,
-            artHtml: `<img src="${item.cover_url}" alt="${item.title.replace(/"/g, '&quot;')}" draggable="false" style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;" />`,
+            coverUrl: isSafeHttpUrl(item.cover_url) ? item.cover_url : null,
           }));
           buildCoverFlow();
         }
@@ -2750,7 +2832,11 @@
     }
 
     async function pollSpotifyState() {
-      if (!backendOnline) return;
+      if (document.hidden) return;
+      if (!backendOnline) {
+        await checkBackendStatus();
+        return;
+      }
       try {
         const st = await apiRequest('/api/player/state');
         spotifyLiveSource = st.source || 'none';
@@ -2791,6 +2877,7 @@
       try {
         const st = await apiRequest('/api/auth/status');
         backendOnline = true;
+        spotifyAuthenticated = Boolean(st.authenticated);
         currentRedirectUri = st.redirect_uri || 'http://127.0.0.1:8888/callback';
         spotifyRedirectHint.textContent = currentRedirectUri;
         spotifyLogoutBtn.style.display = st.authenticated ? 'inline-block' : 'none';
@@ -2828,8 +2915,15 @@
       }
     }
 
-    // Clean OAuth query params from address bar after callback redirect
-    if (location.search.includes('spotify=')) {
+    // Read OAuth error and clean query params from address bar after callback redirect
+    const urlParams = new URLSearchParams(location.search);
+    const spotifyErr = urlParams.get('spotify_error');
+    if (spotifyErr) {
+      showSpotifyError(spotifyErr);
+      spotifyPopover.classList.add('open');
+      syncWidgetBounds();
+    }
+    if (urlParams.has('spotify') || urlParams.has('spotify_error')) {
       const cleanUrl = location.pathname + (isWidgetMode ? '?widget=1' : '');
       history.replaceState(null, '', cleanUrl);
     }
@@ -2880,6 +2974,7 @@
 
     spotifyLogoutBtn.addEventListener('click', async () => {
       await apiRequest('/api/auth/logout', 'POST');
+      spotifyAuthenticated = false;
       spotifyLiveSource = 'none';
       lastLiveTrackId = null;
       spotifyPopover.classList.remove('open');
@@ -2892,7 +2987,6 @@
     buildThemeDrawer();
     loadLocalPrefs();
     buildCoverFlow();
-    requestAnimationFrame(updatePlaybackLoop);
     syncPrefsFromBackend();
     checkBackendStatus();
     setInterval(pollSpotifyState, 1800);

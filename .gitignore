@@ -9,6 +9,7 @@ errores-windows/
 backend/target/
 desktop/target/
 desktop/gen/
+desktop/dist/
 .env
 *.local
 tokens.json

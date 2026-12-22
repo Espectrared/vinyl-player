@@ -16,9 +16,11 @@ use vinyl_player_backend::{core::config::AppConfig, server::run_server};
 static ALWAYS_ON_TOP: AtomicBool = AtomicBool::new(false);
 
 fn log_line(msg: &str) {
-    let cfg = AppConfig::load();
-    let path = cfg.config_dir.join("widget.log");
-    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(desktop_layer::log_file_path())
+    {
         let _ = writeln!(f, "{msg}");
     }
 }
@@ -75,6 +77,7 @@ fn toggle_always_on_top(window: WebviewWindow) -> Result<bool, String> {
     let next = !ALWAYS_ON_TOP.load(Ordering::Relaxed);
     desktop_layer::set_on_top(&window, next);
     ALWAYS_ON_TOP.store(next, Ordering::Relaxed);
+    desktop_layer::save_always_on_top(next);
     Ok(next)
 }
 
@@ -83,8 +86,19 @@ fn hide_widget(window: WebviewWindow) -> Result<(), String> {
     window.hide().map_err(|e| e.to_string())
 }
 
+fn is_safe_external_url(url: &str) -> bool {
+    let allowed_scheme = url.starts_with("http://127.0.0.1") || url.starts_with("https://");
+    let has_forbidden = url
+        .chars()
+        .any(|c| matches!(c, '&' | '|' | ';' | '\n' | '\r' | '"'));
+    allowed_scheme && !has_forbidden
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
+    if !is_safe_external_url(&url) {
+        return Err("URL externa no permitida".to_string());
+    }
     #[cfg(target_os = "linux")]
     {
         std::process::Command::new("xdg-open")
@@ -94,8 +108,8 @@ fn open_external_url(url: String) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &url])
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", &url])
             .spawn()
             .map_err(|e| e.to_string())?;
     }
@@ -109,12 +123,37 @@ fn open_external_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+fn check_existing_daemon(addr: &str) -> bool {
+    use std::io::{Read, Write};
+    let Ok(mut stream) = std::net::TcpStream::connect(addr) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(800)));
+    let req = format!("GET /api/health HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(req.as_bytes()).is_err() {
+        log_line(&format!("Puerto {addr} ocupado, no se pudo consultar /api/health."));
+        return false;
+    }
+    let mut buf = String::new();
+    let _ = stream.read_to_string(&mut buf);
+    if buf.contains("vinyl-player-daemon") {
+        true
+    } else {
+        log_line(&format!(
+            "Error: el puerto {addr} está ocupado por otro servicio (no es vinyl-player-daemon)."
+        ));
+        false
+    }
+}
+
 fn spawn_embedded_backend() {
     let config = AppConfig::load();
     let addr = format!("{}:{}", config.host, config.port);
 
-    // If standalone daemon is already running on 127.0.0.1:8888, reuse it cleanly
+    // If port already responds, verify it's actually vinyl-player-daemon before reusing
     if std::net::TcpStream::connect(&addr).is_ok() {
+        let _ = check_existing_daemon(&addr);
         return;
     }
 
@@ -162,7 +201,12 @@ fn main() {
         ])
         .setup(|app| {
             if let Some(win) = app.get_webview_window("main") {
+                let saved_on_top = desktop_layer::load_always_on_top();
+                ALWAYS_ON_TOP.store(saved_on_top, Ordering::Relaxed);
                 desktop_layer::init_desktop_layer(&win, AnchorPosition::Center);
+                if saved_on_top {
+                    desktop_layer::set_on_top(&win, true);
+                }
 
                 let win_clone = win.clone();
                 win.on_window_event(move |event| match event {
@@ -265,6 +309,7 @@ fn main() {
                             let next = !ALWAYS_ON_TOP.load(Ordering::Relaxed);
                             desktop_layer::set_on_top(&win, next);
                             ALWAYS_ON_TOP.store(next, Ordering::Relaxed);
+                            desktop_layer::save_always_on_top(next);
                         }
                         "pos_center" => desktop_layer::set_anchor(&win, AnchorPosition::Center),
                         "pos_br" => desktop_layer::set_anchor(&win, AnchorPosition::BottomRight),

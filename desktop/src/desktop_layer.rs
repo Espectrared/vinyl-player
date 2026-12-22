@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use vinyl_player_backend::core::config::AppConfig;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,10 +17,24 @@ pub enum AnchorPosition {
 pub struct SavedPosition {
     pub x: i32,
     pub y: i32,
+    #[serde(default)]
+    pub always_on_top: bool,
 }
 
-fn pos_file_path() -> PathBuf {
-    AppConfig::load().config_dir.join("widget-pos.json")
+static CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
+static LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
+static POS_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+fn config_dir() -> &'static PathBuf {
+    CONFIG_DIR.get_or_init(|| AppConfig::load().config_dir)
+}
+
+pub fn log_file_path() -> &'static PathBuf {
+    LOG_PATH.get_or_init(|| config_dir().join("widget.log"))
+}
+
+fn pos_file_path() -> &'static PathBuf {
+    POS_PATH.get_or_init(|| config_dir().join("widget-pos.json"))
 }
 
 pub fn load_saved_position() -> Option<SavedPosition> {
@@ -27,7 +42,26 @@ pub fn load_saved_position() -> Option<SavedPosition> {
     serde_json::from_str(&raw).ok()
 }
 
-pub fn save_position(pos: SavedPosition) {
+pub fn save_position(mut pos: SavedPosition) {
+    if let Some(prev) = load_saved_position() {
+        pos.always_on_top = prev.always_on_top;
+    }
+    if let Ok(data) = serde_json::to_string_pretty(&pos) {
+        let _ = fs::write(pos_file_path(), data);
+    }
+}
+
+pub fn load_always_on_top() -> bool {
+    load_saved_position().map(|p| p.always_on_top).unwrap_or(false)
+}
+
+pub fn save_always_on_top(on_top: bool) {
+    let mut pos = load_saved_position().unwrap_or(SavedPosition {
+        x: 200,
+        y: 140,
+        always_on_top: on_top,
+    });
+    pos.always_on_top = on_top;
     if let Ok(data) = serde_json::to_string_pretty(&pos) {
         let _ = fs::write(pos_file_path(), data);
     }
@@ -244,6 +278,7 @@ mod platform {
         save_position(SavedPosition {
             x: POS_X.load(Ordering::Relaxed),
             y: POS_Y.load(Ordering::Relaxed),
+            always_on_top: false,
         });
     }
 
@@ -266,6 +301,7 @@ mod platform {
         save_position(SavedPosition {
             x: POS_X.load(Ordering::Relaxed),
             y: POS_Y.load(Ordering::Relaxed),
+            always_on_top: false,
         });
     }
 
@@ -389,13 +425,33 @@ mod platform {
     pub fn init_desktop_layer(win: &WebviewWindow, pos: AnchorPosition) -> bool {
         let _ = win.set_always_on_top(false);
         if let Some(saved) = load_saved_position() {
-            let _ = win.set_position(LogicalPosition::new(saved.x as f64, saved.y as f64));
+            let (cx, cy) = clamp_to_monitors(win, saved.x, saved.y);
+            let _ = win.set_position(LogicalPosition::new(cx as f64, cy as f64));
         } else {
             set_anchor(win, pos);
         }
         let _ = win.show();
         let _ = win.set_focus();
         true
+    }
+
+    fn clamp_to_monitors(win: &WebviewWindow, x: i32, y: i32) -> (i32, i32) {
+        if let Ok(monitors) = win.available_monitors() {
+            for mon in monitors {
+                let scale = mon.scale_factor();
+                let mx = (mon.position().x as f64 / scale).round() as i32;
+                let my = (mon.position().y as f64 / scale).round() as i32;
+                let mw = (mon.size().width as f64 / scale).round() as i32;
+                let mh = (mon.size().height as f64 / scale).round() as i32;
+                if x >= mx && x < mx + mw && y >= my && y < my + mh {
+                    return (
+                        x.clamp(mx, (mx + mw - 120).max(mx)),
+                        y.clamp(my, (my + mh - 120).max(my)),
+                    );
+                }
+            }
+        }
+        (x.max(0), y.max(0))
     }
 
     pub fn set_anchor(win: &WebviewWindow, pos: AnchorPosition) {
@@ -424,12 +480,24 @@ mod platform {
         save_position(SavedPosition {
             x: lx.round() as i32,
             y: ly.round() as i32,
+            always_on_top: false,
         });
     }
 
     pub fn nudge(_win: &WebviewWindow, _dx: i32, _dy: i32) {}
 
     pub fn persist_current_position(win: &WebviewWindow) {
+        use std::sync::Mutex;
+        use std::time::{Duration, Instant};
+        static LAST_WRITE: Mutex<Option<Instant>> = Mutex::new(None);
+        if let Ok(mut guard) = LAST_WRITE.lock() {
+            if let Some(prev) = *guard {
+                if prev.elapsed() < Duration::from_millis(250) {
+                    return;
+                }
+            }
+            *guard = Some(Instant::now());
+        }
         let Ok(pos) = win.outer_position() else { return };
         let scale = win
             .current_monitor()
@@ -440,6 +508,7 @@ mod platform {
         save_position(SavedPosition {
             x: (pos.x as f64 / scale).round() as i32,
             y: (pos.y as f64 / scale).round() as i32,
+            always_on_top: false,
         });
     }
 
